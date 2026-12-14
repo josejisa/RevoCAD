@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window FontFamily="{DynamicResource RevoTypography_FontFamily}" FontSize="{DynamicResource RevoTypography_Size_Body}"
+        x:Class="RevoCAD.UI.AboutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="About RevoCAD"
+        Width="540"
+        Height="490"
+        MinWidth="540"
+        MinHeight="490"
+        MaxWidth="540"
+        MaxHeight="490"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="Transparent"
+        ShowInTaskbar="False">
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/RevoCAD;component/Resources/Styles/RevoButtonStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid Background="Transparent">
+        <Border x:Name="RevoWindowFrame" Margin="12"
+                Background="{DynamicResource RevoTheme_Surface_F5F5F5}"
+                BorderBrush="{DynamicResource RevoTheme_WindowChromeBorder}"
+                BorderThickness="1.5"
+                CornerRadius="12" Effect="{DynamicResource RevoTheme_WindowChromeShadow}">
+
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="1"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- CUSTOM HEADER -->
+                <Border Grid.Row="0"
+                        Background="{DynamicResource RevoTheme_Surface_FFFFFF}"
+                        CornerRadius="11,11,0,0"
+                        MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                    <Grid Height="138">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="48"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Image x:Name="LogoImage"
+                               Grid.Column="0"
+                               Width="210"
+                               Height="100"
+                               Margin="22,18,0,18"
+                               HorizontalAlignment="Left"
+                               VerticalAlignment="Center"
+                               Stretch="Uniform"/>
+
+                        <Button Grid.Column="1"
+                                Width="32"
+                                Height="32"
+                                Margin="0,10,10,0"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Top"
+                                ToolTip="Close"
+                                Click="TopCloseButton_Click"
+                                Style="{StaticResource RevoSquareGhostIconButtonStyle}"
+                                Content="&#xE711;"/>
+                    </Grid>
+                </Border>
+
+                <!-- HEADER SEPARATOR -->
+                <Border Grid.Row="1"
+                        Background="{DynamicResource RevoTheme_Surface_D8D8D8}"/>
+
+                <!-- PLUGIN INFORMATION -->
+                <Grid Grid.Row="2"
+                      Margin="28,22,28,20">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="145"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- VERSION -->
+                    <TextBlock Grid.Row="0" Grid.Column="0" Margin="0,0,0,13"
+                               FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                               Foreground="{DynamicResource RevoTheme_Text_3F3F3F}"
+                               Text="Version:"/>
+                    <TextBlock Grid.Row="0" Grid.Column="1" Margin="0,0,0,13"
+                               Foreground="{DynamicResource RevoTheme_Text_333333}"
+                               Text="{Binding PluginVersion}"/>
+
+                    <!-- AUTHOR -->
+                    <TextBlock Grid.Row="1" Grid.Column="0" Margin="0,0,0,13"
+                               FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                               Foreground="{DynamicResource RevoTheme_Text_3F3F3F}"
+                               Text="Author:"/>
+                    <TextBlock Grid.Row="1" Grid.Column="1" Margin="0,0,0,13"
+                               Foreground="{DynamicResource RevoTheme_Text_333333}"
+                               Text="{Binding Author}"/>
+
+                    <!-- AUTOCAD VERSION -->
+                    <TextBlock Grid.Row="2" Grid.Column="0" Margin="0,0,0,13"
+                               FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                               Foreground="{DynamicResource RevoTheme_Text_3F3F3F}"
+                               Text="AutoCAD Version:"/>
+                    <TextBlock Grid.Row="2" Grid.Column="1" Margin="0,0,0,13"
+                               Foreground="{DynamicResource RevoTheme_Text_333333}"
+                               Text="{Binding AutoCadVersion}"/>
+
+                    <!-- COMPATIBILITY -->
+                    <TextBlock Grid.Row="3" Grid.Column="0" Margin="0,0,0,13"
+                               FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                               Foreground="{DynamicResource RevoTheme_Text_3F3F3F}"
+                               Text="Compatibility:"/>
+                    <TextBlock Grid.Row="3" Grid.Column="1" Margin="0,0,0,13"
+                               Foreground="{DynamicResource RevoTheme_Text_333333}"
+                               Text="{Binding Compatibility}"/>
+
+                    <!-- CONTENT SEPARATOR -->
+                    <Border Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2"
+                            Height="1" Margin="0,4,0,18"
+                            Background="{DynamicResource RevoTheme_Surface_D8D8D8}"/>
+
+                    <!-- DESCRIPTION -->
+                    <TextBlock Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2"
+                               Text="{Binding Description}"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Top"
+                               HorizontalAlignment="Stretch"
+                               FontSize="{DynamicResource RevoTypography_Size_Body}"
+                               LineHeight="20"
+                               Foreground="{DynamicResource RevoTheme_Text_555555}"/>
+                </Grid>
+
+                <!-- FOOTER -->
+                <Border Grid.Row="3"
+                        Background="{DynamicResource RevoTheme_Surface_ECECEC}"
+                        BorderBrush="{DynamicResource RevoTheme_Border_D8D8D8}"
+                        BorderThickness="0,1,0,0"
+                        CornerRadius="0,0,11,11"
+                        Padding="12">
+                    <Grid>
+                        <TextBlock HorizontalAlignment="Left"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource RevoTheme_Text_777777}"
+                                   FontSize="{DynamicResource RevoTypography_Size_Body}"
+                                   FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                   Text="RevoCAD"/>
+
+                        <Button Width="100"
+                                Height="30"
+                                Style="{StaticResource RevoSecondaryButtonStyle}"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Content="Close"
+                                IsDefault="True"
+                                IsCancel="True"
+                                Click="CloseButton_Click"/>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

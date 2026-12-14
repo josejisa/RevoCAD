@@ -1,0 +1,373 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<Window FontFamily="{DynamicResource RevoTypography_FontFamily}" FontSize="{DynamicResource RevoTypography_Size_Body}" x:Class="RevoCAD.UI.RevoDialogWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="RevoCAD"
+        Width="500"
+        MinWidth="500"
+        MaxWidth="500"
+        MinHeight="190"
+        MaxHeight="420"
+        SizeToContent="Height"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="Transparent"
+        ShowInTaskbar="False">
+
+    <Window.Resources>
+
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/RevoCAD;component/Resources/Styles/RevoButtonStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+
+        <!-- ========================================================= -->
+        <!-- SECONDARY BUTTON                                          -->
+        <!-- ========================================================= -->
+
+        <!-- ========================================================= -->
+        <!-- PRIMARY BUTTON                                            -->
+        <!-- ========================================================= -->
+
+        <Style x:Key="PrimaryDialogButtonStyle"
+               TargetType="Button">
+
+            <Setter Property="FontFamily"
+                    Value="{DynamicResource RevoTypography_FontFamily}"/>
+
+            <Setter Property="FontSize"
+                    Value="{DynamicResource RevoTypography_Size_Control}"/>
+
+            <Setter Property="FontWeight"
+                    Value="{DynamicResource RevoTypography_WeightSemiBold}"/>
+
+            <Setter Property="Foreground"
+                    Value="{DynamicResource RevoTheme_Text_FFFFFF}"/>
+
+            <Setter Property="Background"
+                    Value="{DynamicResource RevoTheme_Surface_2F80ED}"/>
+
+            <Setter Property="BorderBrush"
+                    Value="{DynamicResource RevoTheme_Border_2F80ED}"/>
+
+            <Setter Property="BorderThickness"
+                    Value="1"/>
+
+            <Setter Property="Cursor"
+                    Value="Hand"/>
+
+            <Setter Property="Template">
+
+                <Setter.Value>
+
+                    <ControlTemplate TargetType="Button">
+
+                        <Grid x:Name="RootGrid">
+
+                            <Border x:Name="ButtonBorder"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="6"/>
+
+                            <!--
+                                Transparent overlay used for hover/pressed
+                                so the dynamic accent color is preserved.
+                            -->
+
+                            <Border x:Name="InteractionOverlay"
+                                    Background="{DynamicResource RevoTheme_Surface_000000}"
+                                    CornerRadius="6"
+                                    Opacity="0"/>
+
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              RecognizesAccessKey="True"
+                                              TextElement.Foreground="{TemplateBinding Foreground}"/>
+
+                        </Grid>
+
+                        <ControlTemplate.Triggers>
+
+                            <Trigger Property="IsMouseOver"
+                                     Value="True">
+
+                                <Setter TargetName="InteractionOverlay"
+                                        Property="Opacity"
+                                        Value="0.10"/>
+
+                            </Trigger>
+
+                            <Trigger Property="IsPressed"
+                                     Value="True">
+
+                                <Setter TargetName="InteractionOverlay"
+                                        Property="Opacity"
+                                        Value="0.22"/>
+
+                            </Trigger>
+
+                            <Trigger Property="IsEnabled"
+                                     Value="False">
+
+                                <Setter TargetName="RootGrid"
+                                        Property="Opacity"
+                                        Value="0.45"/>
+
+                            </Trigger>
+
+                        </ControlTemplate.Triggers>
+
+                    </ControlTemplate>
+
+                </Setter.Value>
+
+            </Setter>
+
+        </Style>
+
+            </ResourceDictionary>
+
+    </Window.Resources>
+
+    <Grid Background="Transparent">
+
+        <!-- ========================================================= -->
+        <!-- MAIN CONTAINER                                            -->
+        <!-- ========================================================= -->
+
+        <Border x:Name="RevoWindowFrame" Margin="10"
+                Background="{DynamicResource RevoTheme_Surface_FFFFFF}"
+                BorderBrush="{DynamicResource RevoTheme_WindowChromeBorder}"
+                BorderThickness="1.5"
+                CornerRadius="10" Effect="{DynamicResource RevoTheme_WindowChromeShadow}">
+
+            <Grid>
+
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="44"/>
+                    <RowDefinition Height="1"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="56"/>
+                </Grid.RowDefinitions>
+
+                <!-- ================================================= -->
+                <!-- HEADER                                            -->
+                <!-- ================================================= -->
+
+                <Border Grid.Row="0"
+                        Background="{DynamicResource RevoTheme_Surface_FFFFFF}"
+                        CornerRadius="9,9,0,0"
+                        MouseLeftButtonDown="Header_MouseLeftButtonDown">
+
+                    <Grid>
+
+                        <TextBlock x:Name="TitleTextBlock"
+                                   Margin="16,0,44,0"
+                                   HorizontalAlignment="Left"
+                                   VerticalAlignment="Center"
+                                   FontFamily="{DynamicResource RevoTypography_FontFamily}"
+                                   FontSize="{DynamicResource RevoTypography_Size_WindowTitle}"
+                                   FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                   Foreground="{DynamicResource RevoTheme_Text_444444}"
+                                   Text="RevoCAD"/>
+
+                        <Button Width="28"
+                                Height="28"
+                                Margin="0,7,7,0"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Top"
+                                ToolTip="Close"
+                                Click="TopCloseButton_Click"
+                                Style="{StaticResource RevoSquareGhostIconButtonStyle}"
+                                Content="&#xE711;"/>
+
+                    </Grid>
+
+                </Border>
+
+                <!-- HEADER SEPARATOR -->
+
+                <Border Grid.Row="1"
+                        Background="{DynamicResource RevoTheme_Surface_E2E2E2}"/>
+
+                <!-- ================================================= -->
+                <!-- MESSAGE CONTENT                                   -->
+                <!-- ================================================= -->
+
+                <Grid Grid.Row="2"
+                      Margin="22,18,22,18">
+
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="46"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- STATUS ICON -->
+
+                    <Border x:Name="IconCircleBorder"
+                            Grid.Column="0"
+                            Width="34"
+                            Height="34"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Top"
+                            Background="{DynamicResource RevoTheme_Surface_2F80ED}"
+                            CornerRadius="17">
+
+                        <Grid>
+                            <!-- Generic dialogs retain their original icon and semantics. -->
+                            <TextBlock x:Name="IconTextBlock"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       FontFamily="{DynamicResource RevoTypography_FontFamily}"
+                                       FontSize="{DynamicResource RevoTypography_Size_Section}"
+                                       FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                       Foreground="{DynamicResource RevoTheme_Text_FFFFFF}"
+                                       Text="i"/>
+                            <!-- Vector file-stack glyph appears only in Create export confirmation. -->
+                            <Path x:Name="ExportFilesIconPath"
+                                  Width="22" Height="22"
+                                  Visibility="Collapsed"
+                                  Stretch="Uniform"
+                                  Stroke="{DynamicResource RevoTheme_Text_FFFFFF}"
+                                  StrokeThickness="1.7"
+                                  StrokeLineJoin="Round"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  Data="M 7,3 L 17,3 L 21,7 L 21,19 L 7,19 Z M 17,3 L 17,7 L 21,7 M 3,7 L 3,23 L 17,23"/>
+                        </Grid>
+
+                    </Border>
+
+                    <!-- MESSAGE -->
+
+                    <ScrollViewer x:Name="DialogMessageScrollViewer"
+                                  Grid.Column="1"
+                                  MaxHeight="230"
+                                  Margin="7,0,0,0"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  VerticalScrollBarVisibility="Auto">
+
+                        <Grid>
+                            <!-- All existing generic dialogs keep their exact message path. -->
+                            <TextBlock x:Name="MessageTextBlock"
+                                       HorizontalAlignment="Stretch"
+                                       VerticalAlignment="Top"
+                                       FontFamily="{DynamicResource RevoTypography_FontFamily}"
+                                       FontSize="{DynamicResource RevoTypography_Size_Body}"
+                                       Foreground="{DynamicResource RevoTheme_Text_333333}"
+                                       LineHeight="19"
+                                       TextWrapping="Wrap"/>
+
+                            <!-- Create-only read-only file counts; no engine or plan mutations. -->
+                            <StackPanel x:Name="ExportSummaryPanel" Visibility="Collapsed">
+                                <TextBlock x:Name="ExportTotalTextBlock"
+                                           FontFamily="{DynamicResource RevoTypography_FontFamily}"
+                                           FontSize="{DynamicResource RevoTypography_Size_Body}"
+                                           FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                           Foreground="{DynamicResource RevoTheme_Text_333333}"
+                                           Margin="0,0,0,6"/>
+                                <ItemsControl x:Name="ExportFormatItemsControl">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="{DynamicResource RevoTheme_Border_E0E0E0}"
+                                                    BorderThickness="0,0,0,1"
+                                                    Padding="1,3">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Format}"
+                                                               Foreground="{DynamicResource RevoTheme_Text_444444}"
+                                                               FontSize="{DynamicResource RevoTypography_Size_Body}"/>
+                                                    <TextBlock Grid.Column="1"
+                                                               Margin="12,0,1,0"
+                                                               Text="{Binding Count}"
+                                                               Foreground="{DynamicResource RevoTheme_Text_333333}"
+                                                               FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                                               FontSize="{DynamicResource RevoTypography_Size_Body}"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock x:Name="ExportPendingTextBlock"
+                                           Visibility="Collapsed"
+                                           Margin="0,6,0,0"
+                                           FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                           Foreground="{DynamicResource RevoTheme_Text_A36A00}"
+                                           TextWrapping="Wrap"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,10,0,3">
+                                    <Path Width="14" Height="12"
+                                          Margin="0,0,6,0"
+                                          VerticalAlignment="Center"
+                                          Stretch="Uniform"
+                                          Stroke="{DynamicResource RevoTheme_Ink_64758B}"
+                                          StrokeThickness="1.4"
+                                          StrokeLineJoin="Round"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round"
+                                          Data="M 1,4 L 6,4 L 8,6 L 17,6 L 17,15 L 1,15 Z"/>
+                                    <TextBlock Text="Output folder"
+                                               FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                               Foreground="{DynamicResource RevoTheme_Text_777777}"/>
+                                </StackPanel>
+                                <TextBlock x:Name="ExportFolderTextBlock"
+                                           FontSize="{DynamicResource RevoTypography_Size_Body}"
+                                           Foreground="{DynamicResource RevoTheme_Text_333333}"
+                                           TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Grid>
+
+                    </ScrollViewer>
+
+                </Grid>
+
+                <!-- ================================================= -->
+                <!-- FOOTER                                            -->
+                <!-- ================================================= -->
+
+                <Border Grid.Row="3"
+                        Background="{DynamicResource RevoTheme_Surface_F3F3F3}"
+                        BorderBrush="{DynamicResource RevoTheme_Border_E0E0E0}"
+                        BorderThickness="0,1,0,0"
+                        CornerRadius="0,0,9,9">
+
+                    <StackPanel Orientation="Horizontal"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Margin="0,0,14,0">
+
+                        <Button x:Name="SecondaryButton"
+                                Width="90"
+                                Height="30"
+                                Margin="0,0,8,0"
+                                Style="{StaticResource SecondaryDialogButtonStyle}"
+                                IsCancel="True"
+                                Content="Cancel"
+                                Click="SecondaryButton_Click"/>
+
+                        <Button x:Name="PrimaryButton"
+                                Width="90"
+                                Height="30"
+                                Style="{StaticResource PrimaryDialogButtonStyle}"
+                                IsDefault="True"
+                                Content="OK"
+                                Click="PrimaryButton_Click"/>
+
+                    </StackPanel>
+
+                </Border>
+
+            </Grid>
+
+        </Border>
+
+    </Grid>
+
+</Window>

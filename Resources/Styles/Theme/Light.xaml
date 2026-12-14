@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Theme tokens: Light preserves V1.0.16; Dark changes only presentation brushes. -->
+    <SolidColorBrush x:Key="RevoTheme_Border_1E6FD1" Color="#1E6FD1"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_2F80ED" Color="#2F80ED"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_62A4F0" Color="#62A4F0"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_83ADE3" Color="#83ADE3"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_909090" Color="#909090"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_999999" Color="#999999"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_AFAFAF" Color="#AFAFAF"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_B8B8B8" Color="#B8B8B8"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_BDD7F8" Color="#BDD7F8"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_BEBEBE" Color="#BEBEBE"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_C6C6C6" Color="#C6C6C6"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_C7D3E2" Color="#C7D3E2"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_C8C8C8" Color="#C8C8C8"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_C8D3DF" Color="#C8D3DF"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_CED7E2" Color="#CED7E2"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_CFCFCF" Color="#CFCFCF"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_D0D0D0" Color="#D0D0D0"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_D4DBE4" Color="#D4DBE4"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_D4E4FA" Color="#D4E4FA"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_D5D5D5" Color="#D5D5D5"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_D5E5FB" Color="#D5E5FB"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_D8D8D8" Color="#D8D8D8"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_D93636" Color="#D93636"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_D9E7FA" Color="#D9E7FA"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_E0E0E0" Color="#E0E0E0"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_E0E5EC" Color="#E0E5EC"/>
+    <SolidColorBrush x:Key="RevoTheme_Border_E3A0A0" Color="#E3A0A0"/>
+    <SolidColorBrush x:Key="RevoTheme_Ink_267BE7" Color="#267BE7"/>
+    <SolidColorBrush x:Key="RevoTheme_Ink_2F80ED" Color="#2F80ED"/>
+    <SolidColorBrush x:Key="RevoTheme_Ink_4F5B69" Color="#4F5B69"/>
+    <SolidColorBrush x:Key="RevoTheme_Ink_64758B" Color="#64758B"/>
+    <SolidColorBrush x:Key="RevoTheme_Ink_666666" Color="#666666"/>
+    <SolidColorBrush x:Key="RevoTheme_Ink_FFFFFF" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="RevoTheme_Selection_99C8FF" Color="#99C8FF"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_000000" Color="#000000"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_185CAB" Color="#185CAB"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_1E6FD1" Color="#1E6FD1"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_2F80ED" Color="#2F80ED"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_D6E8FF" Color="#D6E8FF"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_D6EAFB" Color="#D6EAFB"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_D8D8D8" Color="#D8D8D8"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_D93636" Color="#D93636"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_D9EDF9" Color="#D9EDF9"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_DCEAFF" Color="#DCEAFF"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_DCEBFF" Color="#DCEBFF"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_DDDDDD" Color="#DDDDDD"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_DDF3E2" Color="#DDF3E2"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_E0E5EC" Color="#E0E5EC"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_E2E2E2" Color="#E2E2E2"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_E3E8EF" Color="#E3E8EF"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_E6E6E6" Color="#E6E6E6"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_E7E7E7" Color="#E7E7E7"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_E7F1FF" Color="#E7F1FF"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_EAEAEA" Color="#EAEAEA"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_EAF3FE" Color="#EAF3FE"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_EAF3FF" Color="#EAF3FF"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_ECECEC" Color="#ECECEC"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_EDF6FF" Color="#EDF6FF"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_EEEEEE" Color="#EEEEEE"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_EEF5FF" Color="#EEF5FF"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_EEF6FF" Color="#EEF6FF"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_EFEFEF" Color="#EFEFEF"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_F1F6FE" Color="#F1F6FE"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_F3F3F3" Color="#F3F3F3"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_F4F4F4" Color="#F4F4F4"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_F5F5F5" Color="#F5F5F5"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_F5F9FF" Color="#F5F9FF"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_F7F7F7" Color="#F7F7F7"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_F8F8F8" Color="#F8F8F8"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_F9F9F9" Color="#F9F9F9"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_FADDDD" Color="#FADDDD"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_FAFAFA" Color="#FAFAFA"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_FBFBFB" Color="#FBFBFB"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_FFF0CC" Color="#FFF0CC"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_FFF6F6" Color="#FFF6F6"/>
+    <SolidColorBrush x:Key="RevoTheme_Surface_FFFFFF" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_174A89" Color="#174A89"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_205CA0" Color="#205CA0"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_22435C" Color="#22435C"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_2F80D9" Color="#2F80D9"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_2F80ED" Color="#2F80ED"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_303B49" Color="#303B49"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_333333" Color="#333333"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_367ABD" Color="#367ABD"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_374354" Color="#374354"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_3B4857" Color="#3B4857"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_3C4654" Color="#3C4654"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_3F3F3F" Color="#3F3F3F"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_444444" Color="#444444"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_454C55" Color="#454C55"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_476C9F" Color="#476C9F"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_4A4A4A" Color="#4A4A4A"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_555555" Color="#555555"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_647385" Color="#647385"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_666666" Color="#666666"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_687788" Color="#687788"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_707070" Color="#707070"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_718093" Color="#718093"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_718299" Color="#718299"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_71849A" Color="#71849A"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_737373" Color="#737373"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_737F8C" Color="#737F8C"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_777777" Color="#777777"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_7A7A7A" Color="#7A7A7A"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_7A8490" Color="#7A8490"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_808080" Color="#808080"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_88939F" Color="#88939F"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_8A8A8A" Color="#8A8A8A"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_909090" Color="#909090"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_993434" Color="#993434"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_999999" Color="#999999"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_A36A00" Color="#A36A00"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_B00020" Color="#B00020"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_CD3333" Color="#CD3333"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_FFFFFF" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_707C8D" Color="#707C8D"/>
+    <SolidColorBrush x:Key="RevoTheme_Text_696969" Color="#696969"/>
+
+    <!-- Sheet Exporter semantic surfaces: independent tab body / configuration / grids. -->
+    <SolidColorBrush x:Key="RevoTheme_TabContentSurface" Color="#FAFAFA"/>
+    <SolidColorBrush x:Key="RevoTheme_ConfigurationSurface" Color="#FAFAFA"/>
+    <SolidColorBrush x:Key="RevoTheme_ConfigurationGroupSurface" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="RevoTheme_DataGridHeaderSurface" Color="#EFEFEF"/>
+    <SolidColorBrush x:Key="RevoTheme_DataGridHeaderHoverSurface" Color="#E7F1FF"/>
+    <SolidColorBrush x:Key="RevoTheme_DataGridRowSurface" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="RevoTheme_DataGridAltRowSurface" Color="#FBFBFB"/>
+    <SolidColorBrush x:Key="RevoTheme_DataGridHoverSurface" Color="#F5F9FF"/>
+    <SolidColorBrush x:Key="RevoTheme_DataGridSelectedSurface" Color="#EAF3FE"/>
+    <SolidColorBrush x:Key="RevoTheme_DataGridDivider" Color="#D8D8D8"/>
+
+    <!-- Global window chrome for existing and future RevoCAD windows.
+         Use a transparent root Grid with an outer rounded Border and register
+         the window through ThemeService.Attach(this). -->
+    <SolidColorBrush x:Key="RevoTheme_WindowChromeBorder" Color="#397FC7"/>
+    <DropShadowEffect x:Key="RevoTheme_WindowChromeShadow"
+                      Color="#4A91DA" BlurRadius="18" ShadowDepth="0" Opacity="0.40"/>
+
+    <!-- Settings surfaces -->
+    <SolidColorBrush x:Key="RevoTheme_Settings_HeaderSurface" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="RevoTheme_Settings_SidebarSurface" Color="#ECECEC"/>
+    <SolidColorBrush x:Key="RevoTheme_Settings_ContentSurface" Color="#F5F5F5"/>
+    <SolidColorBrush x:Key="RevoTheme_Settings_FooterSurface" Color="#ECECEC"/>
+    <SolidColorBrush x:Key="RevoTheme_Settings_SelectedSurface" Color="#F1F6FE"/>
+    <SolidColorBrush x:Key="RevoTheme_Settings_InfoSurface" Color="#F1F6FE"/>
+    <SolidColorBrush x:Key="RevoTheme_Settings_Divider" Color="#D8D8D8"/>
+    <SolidColorBrush x:Key="RevoTheme_Settings_SelectedBorder" Color="#2F80ED"/>
+    <SolidColorBrush x:Key="RevoTheme_Settings_InfoBorder" Color="#D9E7FA"/>
+    <SolidColorBrush x:Key="RevoTheme_Settings_PrimaryText" Color="#333333"/>
+    <SolidColorBrush x:Key="RevoTheme_Settings_SecondaryText" Color="#687788"/>
+    <SolidColorBrush x:Key="RevoTheme_Settings_AccentText" Color="#2F80ED"/>
+
+</ResourceDictionary>

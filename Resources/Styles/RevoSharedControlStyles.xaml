@@ -1,0 +1,112 @@
+<?xml version='1.0' encoding='utf-8'?>
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="/RevoCAD;component/Resources/Styles/RevoButtonStyles.xaml"/>
+  </ResourceDictionary.MergedDictionaries>
+  <!-- Canonical local Sheet Exporter variants; exact definitions guarded against drift. No changes to protected source or shared dictionaries. -->
+  <Style x:Key="RevoHelpCircleButtonStyle" TargetType="Button" BasedOn="{StaticResource RevoSquareIconButtonStyle}">
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_2F80ED}"/>
+    <Setter Property="Background" Value="{DynamicResource RevoTheme_Surface_FFFFFF}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_CED7E2}"/>
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter Property="Background" Value="{DynamicResource RevoTheme_Surface_F1F6FE}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_BDD7F8}"/>
+      </Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True">
+        <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_2F80ED}"/>
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+  <Style x:Key="MinimalRadioButtonStyle" TargetType="RadioButton">
+    <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+    <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Control}"/>
+    <Setter Property="FontWeight" Value="{DynamicResource RevoTypography_WeightNormal}"/>
+    <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_333333}"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="Cursor" Value="Hand"/>
+  </Style>
+  <Style x:Key="SearchIconButtonStyle" TargetType="Button">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="SearchButtonBackground" Background="{TemplateBinding Background}" CornerRadius="6">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="SearchButtonBackground" Property="Background" Value="{DynamicResource RevoTheme_Surface_EEF5FF}"/>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter TargetName="SearchButtonBackground" Property="Background" Value="{DynamicResource RevoTheme_Surface_DCEAFF}"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="RevoDataGridColumnHeaderStyle" TargetType="DataGridColumnHeader">
+    <Setter Property="Height" Value="30"/>
+    <Setter Property="Background" Value="{DynamicResource RevoTheme_DataGridHeaderSurface}"/>
+    <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_555555}"/>
+    <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+    <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Grid}"/>
+    <Setter Property="FontWeight" Value="{DynamicResource RevoTypography_WeightNormal}"/>
+    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_DataGridDivider}"/>
+    <Setter Property="BorderThickness" Value="0,0,1,1"/>
+    <Setter Property="Padding" Value="5,0"/>
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter Property="Background" Value="{DynamicResource RevoTheme_DataGridHeaderHoverSurface}"/>
+        <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_174A89}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_2F80ED}"/>
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+  <Style x:Key="RevoDataGridRowStyle" TargetType="DataGridRow">
+    <Setter Property="Height" Value="28"/>
+    <Setter Property="Background" Value="{DynamicResource RevoTheme_DataGridRowSurface}"/>
+    <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_333333}"/>
+    <Setter Property="FontWeight" Value="{DynamicResource RevoTypography_WeightNormal}"/>
+    <Style.Triggers>
+      <Trigger Property="AlternationIndex" Value="1">
+        <Setter Property="Background" Value="{DynamicResource RevoTheme_DataGridAltRowSurface}"/>
+      </Trigger>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter Property="Background" Value="{DynamicResource RevoTheme_DataGridHoverSurface}"/>
+      </Trigger>
+      <Trigger Property="IsSelected" Value="True">
+        <Setter Property="Background" Value="{DynamicResource RevoTheme_DataGridSelectedSurface}"/>
+        <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_333333}"/>
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+  <Style x:Key="RevoDataGridCellStyle" TargetType="DataGridCell">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_333333}"/>
+    <Setter Property="FontWeight" Value="{DynamicResource RevoTypography_WeightNormal}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_DataGridDivider}"/>
+    <Setter Property="BorderThickness" Value="0,0,1,1"/>
+    <Setter Property="Padding" Value="6,0"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+  </Style>
+  <Style x:Key="RevoTextBoxStyle" TargetType="TextBox">
+    <Setter Property="Height" Value="26"/>
+    <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+    <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Control}"/>
+    <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_333333}"/>
+    <Setter Property="Background" Value="{DynamicResource RevoTheme_Surface_FFFFFF}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_B8B8B8}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="Padding" Value="6,0"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+</ResourceDictionary>

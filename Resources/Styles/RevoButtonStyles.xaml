@@ -1,0 +1,299 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/RevoCAD;component/Resources/Styles/RevoTypography.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+
+    <!--
+        Shared RevoCAD button foundation.
+
+        The hover and pressed states use a transparent black overlay instead
+        of replacing the button Background. This deliberately preserves the
+        foreground/background contrast of both light secondary buttons and
+        blue/red action buttons.
+    -->
+
+    <Style x:Key="RevoButtonBaseStyle"
+           TargetType="Button">
+
+        <Setter Property="FontFamily"
+                Value="{DynamicResource RevoTypography_FontFamily}"/>
+
+        <Setter Property="FontSize"
+                Value="{DynamicResource RevoTypography_Size_Control}"/>
+
+        <Setter Property="FontWeight"
+                Value="{DynamicResource RevoTypography_WeightNormal}"/>
+
+        <Setter Property="Foreground"
+                Value="{DynamicResource RevoTheme_Text_444444}"/>
+
+        <Setter Property="Background"
+                Value="{DynamicResource RevoTheme_Surface_F4F4F4}"/>
+
+        <Setter Property="BorderBrush"
+                Value="{DynamicResource RevoTheme_Border_B8B8B8}"/>
+
+        <Setter Property="BorderThickness"
+                Value="1"/>
+
+        <Setter Property="Padding"
+                Value="12,4"/>
+
+        <Setter Property="Cursor"
+                Value="Hand"/>
+
+        <Setter Property="HorizontalContentAlignment"
+                Value="Center"/>
+
+        <Setter Property="VerticalContentAlignment"
+                Value="Center"/>
+
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+
+                    <Grid x:Name="RootGrid">
+
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"/>
+
+                        <Border x:Name="InteractionOverlay"
+                                Background="{DynamicResource RevoTheme_Surface_000000}"
+                                CornerRadius="6"
+                                Opacity="0"/>
+
+                        <ContentPresenter Margin="{TemplateBinding Padding}"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          RecognizesAccessKey="True"
+                                          TextElement.Foreground="{TemplateBinding Foreground}"/>
+
+                    </Grid>
+
+                    <ControlTemplate.Triggers>
+
+                        <Trigger Property="IsMouseOver"
+                                 Value="True">
+                            <Setter TargetName="InteractionOverlay"
+                                    Property="Opacity"
+                                    Value="0.08"/>
+                        </Trigger>
+
+                        <Trigger Property="IsPressed"
+                                 Value="True">
+                            <Setter TargetName="InteractionOverlay"
+                                    Property="Opacity"
+                                    Value="0.16"/>
+                        </Trigger>
+
+                        <Trigger Property="IsKeyboardFocused"
+                                 Value="True">
+                            <Setter Property="BorderBrush"
+                                    Value="{DynamicResource RevoTheme_Border_2F80ED}"/>
+                        </Trigger>
+
+                        <Trigger Property="IsEnabled"
+                                 Value="False">
+                            <Setter TargetName="RootGrid"
+                                    Property="Opacity"
+                                    Value="0.52"/>
+                            <Setter Property="Cursor"
+                                    Value="Arrow"/>
+                        </Trigger>
+
+                    </ControlTemplate.Triggers>
+
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+
+    </Style>
+
+    <!-- Implicit style: any ordinary Button without an explicit Style gets
+         the same rounded RevoCAD visual language automatically. -->
+    <Style TargetType="Button"
+           BasedOn="{StaticResource RevoButtonBaseStyle}"/>
+
+    <Style x:Key="RevoSecondaryButtonStyle"
+           TargetType="Button"
+           BasedOn="{StaticResource RevoButtonBaseStyle}">
+        <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_444444}"/>
+        <Setter Property="Background" Value="{DynamicResource RevoTheme_Surface_F4F4F4}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_B8B8B8}"/>
+    </Style>
+
+    <Style x:Key="RevoPrimaryButtonStyle"
+           TargetType="Button"
+           BasedOn="{StaticResource RevoButtonBaseStyle}">
+        <Setter Property="FontWeight" Value="{DynamicResource RevoTypography_WeightSemiBold}"/>
+        <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_FFFFFF}"/>
+        <Setter Property="Background" Value="{DynamicResource RevoTheme_Surface_2F80ED}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_2F80ED}"/>
+    </Style>
+
+    <Style x:Key="RevoDangerButtonStyle"
+           TargetType="Button"
+           BasedOn="{StaticResource RevoButtonBaseStyle}">
+        <Setter Property="FontWeight" Value="{DynamicResource RevoTypography_WeightSemiBold}"/>
+        <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_FFFFFF}"/>
+        <Setter Property="Background" Value="{DynamicResource RevoTheme_Surface_D93636}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_D93636}"/>
+    </Style>
+
+    <!--
+        Dedicated style for compact square icon buttons.
+
+        IMPORTANT:
+        Text-action buttons keep using RevoButtonBaseStyle / Primary / Secondary.
+        This style is deliberately separate so fixed 28x28 / 32x32 buttons never
+        inherit text-oriented padding that can clip glyphs such as Close, Add,
+        Save or Delete.
+    -->
+    <Style x:Key="RevoSquareIconButtonStyle"
+           TargetType="Button"
+           BasedOn="{StaticResource RevoButtonBaseStyle}">
+        <Setter Property="MinWidth" Value="28"/>
+        <Setter Property="MinHeight" Value="28"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="FontWeight" Value="Normal"/>
+        <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_555555}"/>
+        <Setter Property="Background" Value="{DynamicResource RevoTheme_Surface_F4F4F4}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_B8B8B8}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+
+    <Style x:Key="RevoSquareGhostIconButtonStyle"
+           TargetType="Button"
+           BasedOn="{StaticResource RevoSquareIconButtonStyle}">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+
+    <!-- Backward-compatible alias for any icon button already using this key. -->
+    <Style x:Key="RevoIconButtonStyle"
+           TargetType="Button"
+           BasedOn="{StaticResource RevoSquareIconButtonStyle}"/>
+
+
+    <!-- Approved Light-equivalent shared variants, extracted WITHOUT modifying their
+         visual properties from the two Profile dialogs. Keep these distinct from
+         RevoPrimaryButtonStyle: their existing inheritance/weight is intentional. -->
+        <Style x:Key="ProfileActionButtonStyle"
+               TargetType="Button"
+               BasedOn="{StaticResource RevoSecondaryButtonStyle}">
+            <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+            <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Control}"/>
+            <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_444444}"/>
+            <Setter Property="Background" Value="{DynamicResource RevoTheme_Surface_F4F4F4}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_B8B8B8}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style x:Key="ProfilePrimaryButtonStyle"
+               TargetType="Button"
+               BasedOn="{StaticResource ProfileActionButtonStyle}">
+            <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_FFFFFF}"/>
+            <Setter Property="Background" Value="{DynamicResource RevoTheme_Surface_2F80ED}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_2F80ED}"/>
+        </Style>
+
+    <!-- Byte-equivalent secondary dialog style shared by RevoDialogWindow and
+         SaveViewSheetSetWindow. Their primary dialog templates intentionally differ. -->
+        <Style x:Key="SecondaryDialogButtonStyle"
+               TargetType="Button">
+
+            <Setter Property="FontFamily"
+                    Value="{DynamicResource RevoTypography_FontFamily}"/>
+
+            <Setter Property="FontSize"
+                    Value="{DynamicResource RevoTypography_Size_Control}"/>
+
+            <Setter Property="FontWeight"
+                    Value="{DynamicResource RevoTypography_WeightNormal}"/>
+
+            <Setter Property="Foreground"
+                    Value="{DynamicResource RevoTheme_Text_444444}"/>
+
+            <Setter Property="Background"
+                    Value="{DynamicResource RevoTheme_Surface_F3F3F3}"/>
+
+            <Setter Property="BorderBrush"
+                    Value="{DynamicResource RevoTheme_Border_B8B8B8}"/>
+
+            <Setter Property="BorderThickness"
+                    Value="1"/>
+
+            <Setter Property="Cursor"
+                    Value="Hand"/>
+
+            <Setter Property="Template">
+
+                <Setter.Value>
+
+                    <ControlTemplate TargetType="Button">
+
+                        <Border x:Name="ButtonBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6">
+
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              RecognizesAccessKey="True"
+                                              TextElement.Foreground="{TemplateBinding Foreground}"/>
+
+                        </Border>
+
+                        <ControlTemplate.Triggers>
+
+                            <Trigger Property="IsMouseOver"
+                                     Value="True">
+
+                                <Setter TargetName="ButtonBorder"
+                                        Property="Background"
+                                        Value="{DynamicResource RevoTheme_Surface_E7E7E7}"/>
+
+                                <Setter TargetName="ButtonBorder"
+                                        Property="BorderBrush"
+                                        Value="{DynamicResource RevoTheme_Border_999999}"/>
+
+                            </Trigger>
+
+                            <Trigger Property="IsPressed"
+                                     Value="True">
+
+                                <Setter TargetName="ButtonBorder"
+                                        Property="Background"
+                                        Value="{DynamicResource RevoTheme_Surface_D8D8D8}"/>
+
+                            </Trigger>
+
+                            <Trigger Property="IsEnabled"
+                                     Value="False">
+
+                                <Setter Property="Opacity"
+                                        Value="0.50"/>
+
+                            </Trigger>
+
+                        </ControlTemplate.Triggers>
+
+                    </ControlTemplate>
+
+                </Setter.Value>
+
+            </Setter>
+
+        </Style>
+
+</ResourceDictionary>

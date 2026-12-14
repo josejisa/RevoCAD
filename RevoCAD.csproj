@@ -1,0 +1,129 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>RevoCAD</AssemblyName>
+    <RootNamespace>RevoCAD</RootNamespace>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
+    <Platforms>x64;AnyCPU</Platforms>
+    <LangVersion>latest</LangVersion>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+
+    <!--
+      Deteccion automatica de SDKs de .NET instalados:
+      - Siempre compila net48 (AutoCAD 2010 - 2024).
+      - Si tienes .NET 8 SDK instalado, compila net8.0-windows (AutoCAD 2025 - 2026).
+      - Si tienes .NET 10 SDK instalado (Visual Studio 2026), compila net10.0-windows (AutoCAD 2027+).
+    -->
+    <DotNetPacksDir Condition="'$(NetCoreRoot)' != '' and Exists('$(NetCoreRoot)packs\Microsoft.WindowsDesktop.App.Ref')">$([System.IO.Path]::GetFullPath('$(NetCoreRoot)packs\Microsoft.WindowsDesktop.App.Ref'))</DotNetPacksDir>
+    <DotNetPacksDir Condition="'$(DotNetPacksDir)' == '' and Exists('$(MSBuildExtensionsPath)\..\..\dotnet\packs\Microsoft.WindowsDesktop.App.Ref')">$([System.IO.Path]::GetFullPath('$(MSBuildExtensionsPath)\..\..\dotnet\packs\Microsoft.WindowsDesktop.App.Ref'))</DotNetPacksDir>
+    <DotNetPacksDir Condition="'$(DotNetPacksDir)' == '' and Exists('C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref')">C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref</DotNetPacksDir>
+
+    <HasNet8Sdk Condition="'$(DotNetPacksDir)' != '' and Exists('$(DotNetPacksDir)') and $([System.IO.Directory]::GetDirectories('$(DotNetPacksDir)', '8.0.*').Length) &gt; 0">true</HasNet8Sdk>
+    <HasNet10Sdk Condition="'$(DotNetPacksDir)' != '' and Exists('$(DotNetPacksDir)') and $([System.IO.Directory]::GetDirectories('$(DotNetPacksDir)', '10.0.*').Length) &gt; 0">true</HasNet10Sdk>
+
+    <_RevoTfms>net48</_RevoTfms>
+    <_RevoTfms Condition="'$(HasNet8Sdk)' == 'true'">$(_RevoTfms);net8.0-windows</_RevoTfms>
+    <_RevoTfms Condition="'$(HasNet10Sdk)' == 'true'">$(_RevoTfms);net10.0-windows</_RevoTfms>
+    <TargetFrameworks Condition="'$(TargetFrameworks)' == ''">$(_RevoTfms)</TargetFrameworks>
+  </PropertyGroup>
+
+  <!-- ====================================================================== -->
+  <!-- DETECCION AUTOMATICA DE AUTOCAD INSTALADO POR RUNTIME (2010 - 2027+)   -->
+  <!-- Puedes sobrescribir AcadNet48Dir, AcadNet8Dir o AcadNet10Dir           -->
+  <!-- ====================================================================== -->
+
+  <!-- AutoCAD 2010 - 2024 (.NET Framework 4.8) -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net48'">
+    <AcadSdkDir Condition="'$(AcadNet48Dir)' != '' and Exists('$(AcadNet48Dir)\acmgd.dll')">$(AcadNet48Dir)</AcadSdkDir>
+    <AcadSdkDir Condition="'$(AcadSdkDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2024\acmgd.dll')">C:\Program Files\Autodesk\AutoCAD 2024</AcadSdkDir>
+    <AcadSdkDir Condition="'$(AcadSdkDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2023\acmgd.dll')">C:\Program Files\Autodesk\AutoCAD 2023</AcadSdkDir>
+    <AcadSdkDir Condition="'$(AcadSdkDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2022\acmgd.dll')">C:\Program Files\Autodesk\AutoCAD 2022</AcadSdkDir>
+    <AcadSdkDir Condition="'$(AcadSdkDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2021\acmgd.dll')">C:\Program Files\Autodesk\AutoCAD 2021</AcadSdkDir>
+    <AcadSdkDir Condition="'$(AcadSdkDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2020\acmgd.dll')">C:\Program Files\Autodesk\AutoCAD 2020</AcadSdkDir>
+    <AcadSdkDir Condition="'$(AcadSdkDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2019\acmgd.dll')">C:\Program Files\Autodesk\AutoCAD 2019</AcadSdkDir>
+    <AcadSdkDir Condition="'$(AcadSdkDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2018\acmgd.dll')">C:\Program Files\Autodesk\AutoCAD 2018</AcadSdkDir>
+    <AcadSdkDir Condition="'$(AcadSdkDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2017\acmgd.dll')">C:\Program Files\Autodesk\AutoCAD 2017</AcadSdkDir>
+    <AcadSdkDir Condition="'$(AcadSdkDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2016\acmgd.dll')">C:\Program Files\Autodesk\AutoCAD 2016</AcadSdkDir>
+    <AcadSdkDir Condition="'$(AcadSdkDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2015\acmgd.dll')">C:\Program Files\Autodesk\AutoCAD 2015</AcadSdkDir>
+    <AcadSdkDir Condition="'$(AcadSdkDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2014\acmgd.dll')">C:\Program Files\Autodesk\AutoCAD 2014</AcadSdkDir>
+    <AcadSdkDir Condition="'$(AcadSdkDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2013\acmgd.dll')">C:\Program Files\Autodesk\AutoCAD 2013</AcadSdkDir>
+    <AcadSdkDir Condition="'$(AcadSdkDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2012\acmgd.dll')">C:\Program Files\Autodesk\AutoCAD 2012</AcadSdkDir>
+    <AcadSdkDir Condition="'$(AcadSdkDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2011\acmgd.dll')">C:\Program Files\Autodesk\AutoCAD 2011</AcadSdkDir>
+    <AcadSdkDir Condition="'$(AcadSdkDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2010\acmgd.dll')">C:\Program Files\Autodesk\AutoCAD 2010</AcadSdkDir>
+
+    <!-- En AutoCAD 2010-2012 no existia accoremgd.dll; los tipos estaban en acmgd.dll -->
+    <DefineConstants Condition="'$(AcadSdkDir)' != '' and !Exists('$(AcadSdkDir)\accoremgd.dll')">$(DefineConstants);ACAD2010</DefineConstants>
+  </PropertyGroup>
+
+  <!-- AutoCAD 2025 - 2026 (.NET 8 Windows) -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net8.0-windows'">
+    <NoWarn>$(NoWarn);MSB3277</NoWarn>
+    <AcadSdkDir Condition="'$(AcadNet8Dir)' != '' and Exists('$(AcadNet8Dir)\acmgd.dll')">$(AcadNet8Dir)</AcadSdkDir>
+    <AcadSdkDir Condition="'$(AcadSdkDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2026\acmgd.dll')">C:\Program Files\Autodesk\AutoCAD 2026</AcadSdkDir>
+    <AcadSdkDir Condition="'$(AcadSdkDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2025\acmgd.dll')">C:\Program Files\Autodesk\AutoCAD 2025</AcadSdkDir>
+  </PropertyGroup>
+
+  <!-- AutoCAD 2027+ (.NET 10 Windows) -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+    <NoWarn>$(NoWarn);MSB3277</NoWarn>
+    <AcadSdkDir Condition="'$(AcadNet10Dir)' != '' and Exists('$(AcadNet10Dir)\acmgd.dll')">$(AcadNet10Dir)</AcadSdkDir>
+    <AcadSdkDir Condition="'$(AcadSdkDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2028\acmgd.dll')">C:\Program Files\Autodesk\AutoCAD 2028</AcadSdkDir>
+    <AcadSdkDir Condition="'$(AcadSdkDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2027\acmgd.dll')">C:\Program Files\Autodesk\AutoCAD 2027</AcadSdkDir>
+  </PropertyGroup>
+
+  <!-- Referencias locales a AutoCAD detectado (Private=False para compatibilidad multi-version) -->
+  <ItemGroup Condition="'$(AcadSdkDir)' != '' and Exists('$(AcadSdkDir)\acmgd.dll')">
+    <Reference Include="acmgd">
+      <HintPath>$(AcadSdkDir)\acmgd.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="acdbmgd">
+      <HintPath>$(AcadSdkDir)\acdbmgd.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="accoremgd" Condition="Exists('$(AcadSdkDir)\accoremgd.dll')">
+      <HintPath>$(AcadSdkDir)\accoremgd.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="AdWindows">
+      <HintPath>$(AcadSdkDir)\AdWindows.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+  </ItemGroup>
+
+  <!-- Si no hay instalacion local de AutoCAD para el runtime actual, usa AutoCAD.NET de NuGet -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48' and ('$(AcadSdkDir)' == '' or !Exists('$(AcadSdkDir)\acmgd.dll'))">
+    <PackageReference Include="AutoCAD.NET" Version="24.3.0" ExcludeAssets="runtime" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' != 'net48' and ('$(AcadSdkDir)' == '' or !Exists('$(AcadSdkDir)\acmgd.dll'))">
+    <PackageReference Include="AutoCAD.NET" Version="25.0.0" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <!-- Recursos incrustados (nombres logicos exactos esperados por BrandLogoService y RevoRibbonBuilder) -->
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\Icons\Ribbon\RevoCAD\icon_RevoCAD.png">
+      <LogicalName>RevoCAD.Resources.icon_RevoCAD.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Icons\Ribbon\Settings\icon_Settings.png">
+      <LogicalName>RevoCAD.Resources.icon_Settings.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Branding\logo_RevoCAD_Horizontal.png">
+      <LogicalName>RevoCAD.Resources.logo_RevoCAD_Horizontal.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Branding\logo_RevoCAD_Horizontal_Dark.png">
+      <LogicalName>RevoCAD.Resources.logo_RevoCAD_Horizontal_Dark.png</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <!-- ====================================================================== -->
+  <!-- DESPLIEGUE AUTOMATICO AL COMPILAR EN %AppData%\Autodesk\ApplicationPlugins -->
+  <!-- ====================================================================== -->
+  <Target Name="DeployToAutoCAD" AfterTargets="Build" Condition="'$(TargetFramework)' != '' and '$(TargetPath)' != ''">
+    <Message Importance="High" Text="[RevoCAD] AutoCAD SDK usado ($(TargetFramework)): $(AcadSdkDir)" />
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\Deployment\Deploy-RevoCAD.ps1&quot; -ProjectDir &quot;$(MSBuildProjectDirectory)&quot; -TargetPath &quot;$(TargetPath)&quot; -TargetFramework &quot;$(TargetFramework)&quot; -DefineConstants &quot;$(DefineConstants)&quot;" />
+  </Target>
+
+</Project>

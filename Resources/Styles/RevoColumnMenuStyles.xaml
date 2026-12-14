@@ -1,0 +1,57 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Estilos compartidos de menus de columnas de RevoCAD. Claves conservadas para Sheet Exporter. -->
+    <Style x:Key="RevoParameterContextMenuStyle" TargetType="ContextMenu">
+        <Setter Property="Background" Value="{DynamicResource RevoTheme_Surface_FAFAFA}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_B8B8B8}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="HasDropShadow" Value="True"/>
+        <Setter Property="MaxHeight" Value="420"/>
+        <Setter Property="MinWidth" Value="245"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContextMenu">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="6" Padding="3">
+                        <ScrollViewer MaxHeight="{TemplateBinding MaxHeight}"
+                                      VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      CanContentScroll="True">
+                            <ItemsPresenter/>
+                        </ScrollViewer>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="RevoParameterMenuItemStyle" TargetType="MenuItem">
+        <Setter Property="Height" Value="30"/>
+        <Setter Property="Padding" Value="8,0"/>
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Control}"/>
+        <Setter Property="FontWeight" Value="{DynamicResource RevoTypography_WeightNormal}"/>
+        <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_333333}"/>
+        <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <!-- Buscador de los menus de columnas; apariencia existente sin cambios. -->
+    <Style x:Key="RevoParameterMenuSearchBorderStyle" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource RevoTheme_Surface_FFFFFF}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_B8B8B8}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="Margin" Value="6,3,6,5"/>
+    </Style>
+    <Style x:Key="RevoParameterMenuSearchTextBoxStyle" TargetType="TextBox">
+        <Setter Property="Height" Value="29"/>
+        <Setter Property="MinWidth" Value="225"/>
+        <Setter Property="Padding" Value="8,0,6,0"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Control}"/>
+        <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_333333}"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+</ResourceDictionary>

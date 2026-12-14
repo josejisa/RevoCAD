@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <!-- Global UI typography. Never set theme colors here: they belong to Light/Dark. -->
+    <FontFamily x:Key="RevoTypography_FontFamily">Segoe UI</FontFamily>
+    <sys:Double x:Key="RevoTypography_Size_WindowTitle">15</sys:Double>
+    <sys:Double x:Key="RevoTypography_Size_Section">14</sys:Double>
+    <sys:Double x:Key="RevoTypography_Size_Subheading">12</sys:Double>
+    <sys:Double x:Key="RevoTypography_Size_Body">12</sys:Double>
+    <sys:Double x:Key="RevoTypography_Size_Control">12</sys:Double>
+    <sys:Double x:Key="RevoTypography_Size_Grid">12</sys:Double>
+    <sys:Double x:Key="RevoTypography_Size_Support">11</sys:Double>
+    <!-- Symbol geometry is separate from the font system and must not be resized. -->
+    <x:Static x:Key="RevoTypography_WeightNormal" Member="FontWeights.Normal"/>
+    <x:Static x:Key="RevoTypography_WeightSemiBold" Member="FontWeights.SemiBold"/>
+    <x:Static x:Key="RevoTypography_WeightBold" Member="FontWeights.Bold"/>
+
+    <!-- Safe implicit typography only: NEVER override Foreground/Background/Template/Binding. -->
+    <Style TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Body}"/>
+    </Style>
+    <Style TargetType="Label">
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Body}"/>
+    </Style>
+    <Style TargetType="TextBox">
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Control}"/>
+    </Style>
+    <Style TargetType="ComboBox">
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Control}"/>
+    </Style>
+    <Style TargetType="ComboBoxItem">
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Control}"/>
+    </Style>
+    <Style TargetType="CheckBox">
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Control}"/>
+    </Style>
+    <Style TargetType="RadioButton">
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Control}"/>
+    </Style>
+    <Style TargetType="DataGrid">
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Grid}"/>
+    </Style>
+    <Style TargetType="DataGridRow">
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Grid}"/>
+    </Style>
+    <Style TargetType="DataGridCell">
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Grid}"/>
+    </Style>
+    <Style TargetType="DataGridColumnHeader">
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Grid}"/>
+    </Style>
+    <Style TargetType="TabItem">
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Control}"/>
+    </Style>
+    <Style TargetType="GroupBox">
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Control}"/>
+    </Style>
+    <Style TargetType="ListBox">
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Control}"/>
+    </Style>
+    <Style TargetType="ListBoxItem">
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Control}"/>
+    </Style>
+    <Style TargetType="MenuItem">
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Control}"/>
+    </Style>
+    <Style TargetType="ContextMenu">
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Control}"/>
+    </Style>
+    <Style TargetType="ToolTip">
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Support}"/>
+    </Style>
+    <!-- Semantic roles for new tools and explicit headings. No theme-specific color here. -->
+    <Style x:Key="RevoTypography_WindowTitleStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_WindowTitle}"/>
+        <Setter Property="FontWeight" Value="{DynamicResource RevoTypography_WeightSemiBold}"/>
+    </Style>
+    <Style x:Key="RevoTypography_SectionHeadingStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Section}"/>
+        <Setter Property="FontWeight" Value="{DynamicResource RevoTypography_WeightSemiBold}"/>
+    </Style>
+    <Style x:Key="RevoTypography_SubheadingStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Subheading}"/>
+        <Setter Property="FontWeight" Value="{DynamicResource RevoTypography_WeightSemiBold}"/>
+    </Style>
+    <Style x:Key="RevoTypography_BodyStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Body}"/>
+    </Style>
+    <Style x:Key="RevoTypography_SupportStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+        <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Support}"/>
+    </Style>
+</ResourceDictionary>

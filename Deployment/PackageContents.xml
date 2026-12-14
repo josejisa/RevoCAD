@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ApplicationPackage SchemaVersion="1.0"
+                    AutodeskProduct="AutoCAD"
+                    ProductType="Application"
+                    Name="RevoCAD"
+                    AppVersion="1.0.0"
+                    Description="RevoCAD - CAD Tools and Automation Ribbon for AutoCAD 2010 - 2027"
+                    Author="José Luis J. S."
+                    ProductCode="{9F4A8C12-7E31-4B89-A2C4-51D8E9023F10}"
+                    UpgradeCode="{3B2E7D94-6A18-4F12-9C75-84A1B3C50E22}">
+  <CompanyDetails Name="RevoCAD" />
+  <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R18.2" SeriesMax="R26.9" />
+  <Components Description="RevoCAD Multi-Version Assemblies">
+    <!-- AutoCAD 2012 (R18.2) - Legacy acmgd without accoremgd -->
+    <ComponentEntry AppName="RevoCAD"
+                    Version="1.0.0"
+                    ModuleName="./Contents/2010-2012/RevoCAD.dll"
+                    AppDescription="RevoCAD Ribbon and UI (AutoCAD 2012)"
+                    LoadOnAutoCADStartup="True">
+      <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R18.2" SeriesMax="R18.2" />
+    </ComponentEntry>
+
+    <!-- AutoCAD 2013 - 2024 (R19.0 - R24.3, .NET Framework 4.8) -->
+    <ComponentEntry AppName="RevoCAD"
+                    Version="1.0.0"
+                    ModuleName="./Contents/2013-2024/RevoCAD.dll"
+                    AppDescription="RevoCAD Ribbon and UI (AutoCAD 2013 - 2024)"
+                    LoadOnAutoCADStartup="True">
+      <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R19.0" SeriesMax="R24.3" />
+    </ComponentEntry>
+
+    <!-- AutoCAD 2025 - 2026 (R25.0 - R25.9, .NET 8 Windows) -->
+    <ComponentEntry AppName="RevoCAD"
+                    Version="1.0.0"
+                    ModuleName="./Contents/2025-2026/RevoCAD.dll"
+                    AppDescription="RevoCAD Ribbon and UI (AutoCAD 2025 - 2026)"
+                    LoadOnAutoCADStartup="True">
+      <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R25.0" SeriesMax="R25.9" />
+    </ComponentEntry>
+
+    <!-- AutoCAD 2027+ (R26.0 - R26.9, .NET 10 Windows) -->
+    <ComponentEntry AppName="RevoCAD"
+                    Version="1.0.0"
+                    ModuleName="./Contents/2027/RevoCAD.dll"
+                    AppDescription="RevoCAD Ribbon and UI (AutoCAD 2027+)"
+                    LoadOnAutoCADStartup="True">
+      <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R26.0" SeriesMax="R26.9" />
+    </ComponentEntry>
+  </Components>
+</ApplicationPackage>
