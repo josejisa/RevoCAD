@@ -1,0 +1,263 @@
+using System;
+using System.Collections.Generic;
+using Autodesk.AutoCAD.ApplicationServices;
+using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.EditorInput;
+using Autodesk.AutoCAD.Runtime;
+using RevoCAD.Models;
+
+namespace RevoCAD.Services
+{
+    public sealed class DimApplyResult
+    {
+        public int ModifiedCount { get; set; }
+        public int SkippedManualCount { get; set; }
+        public int SkippedUnreadableCount { get; set; }
+        public int UnchangedCount { get; set; }
+    }
+
+    public static class DimSelectionService
+    {
+        public static List<DimSelectionItem> GetImpliedDimensions(Document doc, out int ignoredCount)
+        {
+            ignoredCount = 0;
+            var ids = new List<ObjectId>();
+            if (doc == null) return new List<DimSelectionItem>();
+
+            Editor ed = doc.Editor;
+            PromptSelectionResult implied = ed.SelectImplied();
+            if (implied.Status == PromptStatus.OK && implied.Value != null)
+            {
+                using (Transaction tr = doc.TransactionManager.StartTransaction())
+                {
+                    foreach (SelectedObject sel in implied.Value)
+                    {
+                        if (sel == null) continue;
+                        var ent = tr.GetObject(sel.ObjectId, OpenMode.ForRead, false) as Dimension;
+                        if (ent != null)
+                        {
+                            if (!ids.Contains(sel.ObjectId))
+                                ids.Add(sel.ObjectId);
+                        }
+                        else
+                        {
+                            ignoredCount++;
+                        }
+                    }
+                    tr.Commit();
+                }
+            }
+
+            return LoadDimensionItems(doc, ids);
+        }
+
+        public static List<ObjectId> PickDimensionsInOrder(Document doc, IEnumerable<ObjectId> existingIds)
+        {
+            var result = new List<ObjectId>();
+            var seen = new HashSet<ObjectId>();
+            if (existingIds != null)
+            {
+                foreach (ObjectId id in existingIds)
+                {
+                    if (!id.IsNull && seen.Add(id))
+                        result.Add(id);
+                }
+            }
+
+            if (doc == null) return result;
+            Editor ed = doc.Editor;
+
+            while (true)
+            {
+                int nextIndex = result.Count + 1;
+                var opts = new PromptEntityOptions($"\nSelect dimension #{nextIndex} in order (Enter or Esc to finish): ");
+                opts.SetRejectMessage("\nOnly Dimension objects are allowed.");
+                opts.AddAllowedClass(typeof(Dimension), false);
+                opts.AllowNone = true;
+
+                PromptEntityResult per = ed.GetEntity(opts);
+                if (per.Status != PromptStatus.OK)
+                    break;
+
+                if (seen.Add(per.ObjectId))
+                {
+                    result.Add(per.ObjectId);
+                    ed.WriteMessage($"\nAdded dimension #{result.Count}.");
+                }
+                else
+                {
+                    ed.WriteMessage("\nDimension already in selection order.");
+                }
+            }
+
+            return result;
+        }
+
+        public static List<ObjectId> SelectDimensionsMultiple(Document doc, IEnumerable<ObjectId> existingIds)
+        {
+            var result = new List<ObjectId>();
+            var seen = new HashSet<ObjectId>();
+            if (existingIds != null)
+            {
+                foreach (ObjectId id in existingIds)
+                {
+                    if (!id.IsNull && seen.Add(id))
+                        result.Add(id);
+                }
+            }
+
+            if (doc == null) return result;
+            Editor ed = doc.Editor;
+
+            var filter = new SelectionFilter(new[]
+            {
+                new TypedValue((int)DxfCode.Start, "DIMENSION")
+            });
+
+            var opts = new PromptSelectionOptions
+            {
+                MessageForAdding = "\nSelect dimensions (window/crossing or click): ",
+                AllowDuplicates = false
+            };
+
+            PromptSelectionResult psr = ed.GetSelection(opts, filter);
+            if (psr.Status == PromptStatus.OK && psr.Value != null)
+            {
+                foreach (SelectedObject sel in psr.Value)
+                {
+                    if (sel != null && seen.Add(sel.ObjectId))
+                        result.Add(sel.ObjectId);
+                }
+            }
+
+            return result;
+        }
+
+        public static List<DimSelectionItem> LoadDimensionItems(Document doc, IEnumerable<ObjectId> ids)
+        {
+            var items = new List<DimSelectionItem>();
+            if (doc == null || ids == null) return items;
+
+            using (Transaction tr = doc.TransactionManager.StartTransaction())
+            {
+                int order = 1;
+                foreach (ObjectId id in ids)
+                {
+                    if (id.IsNull || id.IsErased) continue;
+                    var dim = tr.GetObject(id, OpenMode.ForRead, false) as Dimension;
+                    if (dim == null) continue;
+
+                    string currentText = dim.DimensionText ?? string.Empty;
+                    bool hasManualOverride = !string.IsNullOrEmpty(currentText) && !currentText.Contains("<>");
+                    string measuredDisplay = FormatMeasurement(dim);
+
+                    items.Add(new DimSelectionItem
+                    {
+                        Order = order++,
+                        DimensionId = id,
+                        DimensionType = GetFriendlyDimensionType(dim),
+                        MeasuredValue = dim.Measurement,
+                        MeasuredDisplay = measuredDisplay,
+                        CurrentDimensionText = currentText,
+                        HasManualOverride = hasManualOverride,
+                        Status = hasManualOverride ? "Warning: Manual override" : "Ready",
+                        WillModify = !hasManualOverride
+                    });
+                }
+                tr.Commit();
+            }
+
+            return items;
+        }
+
+        public static DimApplyResult ApplyChanges(
+            Document doc,
+            IList<DimSelectionItem> items,
+            DimPrefixSuffixOptions options)
+        {
+            var result = new DimApplyResult();
+            if (doc == null || items == null || items.Count == 0)
+                return result;
+
+            using (doc.LockDocument())
+            using (Transaction tr = doc.TransactionManager.StartTransaction())
+            {
+                int seqIndex = 0;
+                foreach (DimSelectionItem item in items)
+                {
+                    if (item.DimensionId.IsNull || item.DimensionId.IsErased)
+                    {
+                        result.SkippedUnreadableCount++;
+                        continue;
+                    }
+
+                    var dim = tr.GetObject(item.DimensionId, OpenMode.ForWrite, false) as Dimension;
+                    if (dim == null)
+                    {
+                        result.SkippedUnreadableCount++;
+                        continue;
+                    }
+
+                    string current = dim.DimensionText ?? string.Empty;
+                    string nextText = DimSequenceEngine.BuildDimensionText(
+                        current,
+                        options,
+                        seqIndex,
+                        out bool skippedManual);
+
+                    if (skippedManual)
+                    {
+                        result.SkippedManualCount++;
+                        continue;
+                    }
+
+                    seqIndex++;
+
+                    if (string.Equals(current, nextText, StringComparison.Ordinal))
+                    {
+                        result.UnchangedCount++;
+                        continue;
+                    }
+
+                    dim.DimensionText = nextText;
+                    result.ModifiedCount++;
+                }
+
+                tr.Commit();
+            }
+
+            return result;
+        }
+
+        private static string FormatMeasurement(Dimension dim)
+        {
+            try
+            {
+                bool isAngular = dim is LineAngularDimension2 || dim is Point3AngularDimension2;
+                if (isAngular)
+                {
+                    double degrees = dim.Measurement * (180.0 / Math.PI);
+                    return degrees.ToString("0.##") + "\u00B0";
+                }
+
+                return Converter.DistanceToString(dim.Measurement);
+            }
+            catch (System.Exception)
+            {
+                return dim.Measurement.ToString("0.###");
+            }
+        }
+
+        private static string GetFriendlyDimensionType(Dimension dim)
+        {
+            if (dim is AlignedDimension) return "Aligned";
+            if (dim is RotatedDimension) return "Linear";
+            if (dim is RadialDimension) return "Radial";
+            if (dim is DiametricDimension) return "Diameter";
+            if (dim is ArcDimension) return "Arc";
+            if (dim is LineAngularDimension2 || dim is Point3AngularDimension2) return "Angular";
+            if (dim is OrdinateDimension) return "Ordinate";
+            return "Dimension";
+        }
+    }
+}

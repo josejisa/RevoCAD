@@ -20,6 +20,7 @@
       <Commands GroupName="REVOCAD_CMDS">
         <Command Local="REVOABOUT" Global="REVOABOUT" />
         <Command Local="REVOSETTINGS" Global="REVOSETTINGS" />
+        <Command Local="REVODIMTEXT" Global="REVODIMTEXT" />
       </Commands>
     </ComponentEntry>
   </Components>
@@ -33,6 +34,7 @@
       <Commands GroupName="REVOCAD_CMDS">
         <Command Local="REVOABOUT" Global="REVOABOUT" />
         <Command Local="REVOSETTINGS" Global="REVOSETTINGS" />
+        <Command Local="REVODIMTEXT" Global="REVODIMTEXT" />
       </Commands>
     </ComponentEntry>
   </Components>
@@ -46,6 +48,7 @@
       <Commands GroupName="REVOCAD_CMDS">
         <Command Local="REVOABOUT" Global="REVOABOUT" />
         <Command Local="REVOSETTINGS" Global="REVOSETTINGS" />
+        <Command Local="REVODIMTEXT" Global="REVODIMTEXT" />
       </Commands>
     </ComponentEntry>
   </Components>
@@ -59,6 +62,7 @@
       <Commands GroupName="REVOCAD_CMDS">
         <Command Local="REVOABOUT" Global="REVOABOUT" />
         <Command Local="REVOSETTINGS" Global="REVOSETTINGS" />
+        <Command Local="REVODIMTEXT" Global="REVODIMTEXT" />
       </Commands>
     </ComponentEntry>
   </Components>
@@ -72,6 +76,7 @@
       <Commands GroupName="REVOCAD_CMDS">
         <Command Local="REVOABOUT" Global="REVOABOUT" />
         <Command Local="REVOSETTINGS" Global="REVOSETTINGS" />
+        <Command Local="REVODIMTEXT" Global="REVODIMTEXT" />
       </Commands>
     </ComponentEntry>
   </Components>
@@ -85,6 +90,7 @@
       <Commands GroupName="REVOCAD_CMDS">
         <Command Local="REVOABOUT" Global="REVOABOUT" />
         <Command Local="REVOSETTINGS" Global="REVOSETTINGS" />
+        <Command Local="REVODIMTEXT" Global="REVODIMTEXT" />
       </Commands>
     </ComponentEntry>
   </Components>
@@ -98,6 +104,7 @@
       <Commands GroupName="REVOCAD_CMDS">
         <Command Local="REVOABOUT" Global="REVOABOUT" />
         <Command Local="REVOSETTINGS" Global="REVOSETTINGS" />
+        <Command Local="REVODIMTEXT" Global="REVODIMTEXT" />
       </Commands>
     </ComponentEntry>
   </Components>

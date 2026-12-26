@@ -1,0 +1,433 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window FontFamily="{DynamicResource RevoTypography_FontFamily}"
+        FontSize="{DynamicResource RevoTypography_Size_Body}"
+        x:Class="RevoCAD.UI.DimPrefixSuffixWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Dim Prefix / Suffix"
+        Width="860"
+        Height="660"
+        MinWidth="780"
+        MinHeight="580"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        ResizeMode="CanResizeWithGrip"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Background="Transparent">
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/RevoCAD;component/Resources/Styles/RevoButtonStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <Style x:Key="CardBorderStyle" TargetType="Border">
+                <Setter Property="Background" Value="{DynamicResource RevoTheme_ConfigurationGroupSurface}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_D8D8D8}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="CornerRadius" Value="8"/>
+                <Setter Property="Padding" Value="12,10"/>
+            </Style>
+
+            <Style x:Key="PrimaryApplyButtonStyle" TargetType="Button">
+                <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+                <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Control}"/>
+                <Setter Property="FontWeight" Value="{DynamicResource RevoTypography_WeightSemiBold}"/>
+                <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_FFFFFF}"/>
+                <Setter Property="Background" Value="{DynamicResource RevoTheme_Surface_2F80ED}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_2F80ED}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid>
+                                <Border Background="{TemplateBinding Background}"
+                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                        CornerRadius="6"/>
+                                <Border x:Name="InteractionOverlay"
+                                        Background="{DynamicResource RevoTheme_Surface_000000}"
+                                        CornerRadius="6"
+                                        Opacity="0"/>
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"
+                                                  RecognizesAccessKey="True"
+                                                  TextElement.Foreground="{TemplateBinding Foreground}"/>
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="InteractionOverlay" Property="Opacity" Value="0.08"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="InteractionOverlay" Property="Opacity" Value="0.16"/>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Opacity" Value="0.45"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid Background="Transparent">
+        <Border x:Name="RevoWindowFrame"
+                Margin="12"
+                CornerRadius="12"
+                BorderThickness="1.5"
+                Background="{DynamicResource RevoTheme_Surface_F5F5F5}"
+                BorderBrush="{DynamicResource RevoTheme_WindowChromeBorder}"
+                Effect="{DynamicResource RevoTheme_WindowChromeShadow}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="78"/>
+                    <RowDefinition Height="1"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="58"/>
+                </Grid.RowDefinitions>
+
+                <!-- HEADER -->
+                <Border Grid.Row="0"
+                        Background="{DynamicResource RevoTheme_Surface_FFFFFF}"
+                        CornerRadius="11,11,0,0"
+                        MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                    <Grid>
+                        <Image x:Name="LogoImage"
+                               Width="150"
+                               Height="54"
+                               Margin="18,10,0,10"
+                               HorizontalAlignment="Left"
+                               VerticalAlignment="Center"
+                               Stretch="Uniform"/>
+                        <TextBlock Text="Dim Prefix / Suffix"
+                                   FontSize="{DynamicResource RevoTypography_Size_WindowTitle}"
+                                   FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   IsHitTestVisible="False"
+                                   Foreground="{DynamicResource RevoTheme_Text_333333}"/>
+                        <Button HorizontalAlignment="Right"
+                                VerticalAlignment="Top"
+                                Margin="0,10,10,0"
+                                Width="32"
+                                Height="32"
+                                Style="{StaticResource RevoSquareGhostIconButtonStyle}"
+                                Content="&#xE711;"
+                                ToolTip="Close"
+                                Click="CloseButton_Click"/>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Row="1" Background="{DynamicResource RevoTheme_Surface_D8D8D8}"/>
+
+                <!-- BODY -->
+                <Grid Grid.Row="2" Margin="16,14,16,12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- PREFIX & SUFFIX CARDS -->
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- PREFIX CARD -->
+                        <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,8">
+                                    <TextBlock Text="Prefix"
+                                               FontSize="{DynamicResource RevoTypography_Size_Section}"
+                                               FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                               Foreground="{DynamicResource RevoTheme_Text_333333}"
+                                               VerticalAlignment="Center"/>
+                                    <ComboBox x:Name="PrefixModeCombo"
+                                              Width="170"
+                                              Height="26"
+                                              HorizontalAlignment="Right"
+                                              SelectionChanged="ConfigChanged"
+                                              ToolTip="Choose whether Prefix is disabled, fixed text, or auto-incremented in selection order.">
+                                        <ComboBoxItem Content="None" Tag="None"/>
+                                        <ComboBoxItem Content="Fixed Text" Tag="Fixed"/>
+                                        <ComboBoxItem Content="Sequence (A, 1, A1)" Tag="Sequence" IsSelected="True"/>
+                                    </ComboBox>
+                                </Grid>
+
+                                <Grid x:Name="PrefixInputsGrid">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="10"/>
+                                        <ColumnDefinition Width="115"/>
+                                        <ColumnDefinition Width="10"/>
+                                        <ColumnDefinition Width="58"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Start / Text"
+                                               FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                               Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,3"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="2" Text="Separator"
+                                               FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                               Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,3"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="4" Text="Step"
+                                               FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                               Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,3"/>
+
+                                    <TextBox x:Name="PrefixValueBox" Grid.Row="1" Grid.Column="0"
+                                             Height="26" VerticalContentAlignment="Center" Padding="6,0"
+                                             Text="A" TextChanged="ConfigChanged"
+                                             ToolTip="Examples: A, a, 1, 01, A1, DIM-01"/>
+                                    <ComboBox x:Name="PrefixSeparatorCombo" Grid.Row="1" Grid.Column="2"
+                                              Height="26" IsEditable="True"
+                                              SelectionChanged="ConfigChanged"
+                                              TextBoxBase.TextChanged="ConfigChanged"
+                                              ToolTip="Symbol placed between Prefix and measured value (e.g. =, :, -).">
+                                        <ComboBoxItem Content="=" Tag="=" IsSelected="True"/>
+                                        <ComboBoxItem Content=":" Tag=":"/>
+                                        <ComboBoxItem Content=": " Tag=": "/>
+                                        <ComboBoxItem Content="-" Tag="-"/>
+                                        <ComboBoxItem Content=" - " Tag=" - "/>
+                                        <ComboBoxItem Content=". " Tag=". "/>
+                                        <ComboBoxItem Content="(space)" Tag=" "/>
+                                        <ComboBoxItem Content="(none)" Tag=""/>
+                                    </ComboBox>
+                                    <TextBox x:Name="PrefixStepBox" Grid.Row="1" Grid.Column="4"
+                                             Height="26" VerticalContentAlignment="Center" Padding="6,0"
+                                             Text="1" TextChanged="ConfigChanged"
+                                             ToolTip="Increment step for Sequence mode."/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- SUFFIX CARD -->
+                        <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,8">
+                                    <TextBlock Text="Suffix"
+                                               FontSize="{DynamicResource RevoTypography_Size_Section}"
+                                               FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                               Foreground="{DynamicResource RevoTheme_Text_333333}"
+                                               VerticalAlignment="Center"/>
+                                    <ComboBox x:Name="SuffixModeCombo"
+                                              Width="170"
+                                              Height="26"
+                                              HorizontalAlignment="Right"
+                                              SelectionChanged="ConfigChanged"
+                                              ToolTip="Choose whether Suffix is disabled, fixed text, or auto-incremented in selection order.">
+                                        <ComboBoxItem Content="None" Tag="None" IsSelected="True"/>
+                                        <ComboBoxItem Content="Fixed Text" Tag="Fixed"/>
+                                        <ComboBoxItem Content="Sequence (A, 1, A1)" Tag="Sequence"/>
+                                    </ComboBox>
+                                </Grid>
+
+                                <Grid x:Name="SuffixInputsGrid">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="10"/>
+                                        <ColumnDefinition Width="115"/>
+                                        <ColumnDefinition Width="10"/>
+                                        <ColumnDefinition Width="58"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Start / Text"
+                                               FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                               Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,3"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="2" Text="Separator"
+                                               FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                               Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,3"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="4" Text="Step"
+                                               FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                               Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,3"/>
+
+                                    <TextBox x:Name="SuffixValueBox" Grid.Row="1" Grid.Column="0"
+                                             Height="26" VerticalContentAlignment="Center" Padding="6,0"
+                                             Text="(TYP.)" TextChanged="ConfigChanged"
+                                             ToolTip="Fixed suffix or sequence start token."/>
+                                    <ComboBox x:Name="SuffixSeparatorCombo" Grid.Row="1" Grid.Column="2"
+                                              Height="26" IsEditable="True"
+                                              SelectionChanged="ConfigChanged"
+                                              TextBoxBase.TextChanged="ConfigChanged"
+                                              ToolTip="Symbol placed between measured value and Suffix.">
+                                        <ComboBoxItem Content="(space)" Tag=" " IsSelected="True"/>
+                                        <ComboBoxItem Content=" - " Tag=" - "/>
+                                        <ComboBoxItem Content=" = " Tag=" = "/>
+                                        <ComboBoxItem Content=": " Tag=": "/>
+                                        <ComboBoxItem Content="(none)" Tag=""/>
+                                    </ComboBox>
+                                    <TextBox x:Name="SuffixStepBox" Grid.Row="1" Grid.Column="4"
+                                             Height="26" VerticalContentAlignment="Center" Padding="6,0"
+                                             Text="1" TextChanged="ConfigChanged"
+                                             ToolTip="Increment step for Sequence mode."/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- EXISTING OVERRIDE & SAMPLE BANNER -->
+                    <Border Grid.Row="1" Margin="0,10,0,0"
+                            Background="{DynamicResource RevoTheme_Settings_InfoSurface}"
+                            BorderBrush="{DynamicResource RevoTheme_Settings_InfoBorder}"
+                            BorderThickness="1" CornerRadius="6" Padding="12,8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="180"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Grid.Column="0" Text="Existing text:"
+                                       VerticalAlignment="Center" Margin="0,0,8,0"
+                                       FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                       Foreground="{DynamicResource RevoTheme_Text_3F3F3F}"/>
+                            <ComboBox x:Name="ExistingModeCombo" Grid.Column="1" Height="26"
+                                      SelectionChanged="ConfigChanged"
+                                      ToolTip="How to handle dimensions that already have a prefix or suffix.">
+                                <ComboBoxItem Content="Replace Prefix / Suffix" Tag="ReplacePrefixSuffix" IsSelected="True"/>
+                                <ComboBoxItem Content="Append to Existing" Tag="AppendToExisting"/>
+                                <ComboBoxItem Content="Clear Prefix &amp; Suffix" Tag="ClearPrefixSuffix"/>
+                            </ComboBox>
+
+                            <CheckBox x:Name="SkipManualCheckBox" Grid.Column="3"
+                                      IsChecked="True" VerticalAlignment="Center"
+                                      Content="Skip dimensions with manual text override (protects hardcoded text without &lt;&gt;)"
+                                      Checked="ConfigChanged" Unchecked="ConfigChanged"
+                                      Foreground="{DynamicResource RevoTheme_Text_333333}"/>
+                        </Grid>
+                    </Border>
+
+                    <!-- SELECTION TOOLBAR -->
+                    <Grid Grid.Row="2" Margin="0,12,0,8">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                            <Button x:Name="PickOrderButton" Content="Pick in Order"
+                                    Height="28" Padding="12,0" Margin="0,0,6,0"
+                                    Style="{StaticResource RevoSecondaryButtonStyle}"
+                                    Click="PickOrderButton_Click"
+                                    ToolTip="Pick dimensions 1-by-1 in AutoCAD to guarantee exact sequence order."/>
+                            <Button x:Name="SelectMultiButton" Content="Select Multiple"
+                                    Height="28" Padding="12,0" Margin="0,0,6,0"
+                                    Style="{StaticResource RevoSecondaryButtonStyle}"
+                                    Click="SelectMultiButton_Click"
+                                    ToolTip="Select multiple dimensions using window or crossing selection."/>
+                            <Button x:Name="MoveUpButton" Content="Move Up"
+                                    Height="28" Padding="10,0" Margin="0,0,6,0"
+                                    Style="{StaticResource RevoSecondaryButtonStyle}"
+                                    Click="MoveUpButton_Click"/>
+                            <Button x:Name="MoveDownButton" Content="Move Down"
+                                    Height="28" Padding="10,0" Margin="0,0,6,0"
+                                    Style="{StaticResource RevoSecondaryButtonStyle}"
+                                    Click="MoveDownButton_Click"/>
+                            <Button x:Name="RemoveButton" Content="Remove"
+                                    Height="28" Padding="10,0" Margin="0,0,6,0"
+                                    Style="{StaticResource RevoSecondaryButtonStyle}"
+                                    Click="RemoveButton_Click"/>
+                            <Button x:Name="ClearAllButton" Content="Clear"
+                                    Height="28" Padding="10,0"
+                                    Style="{StaticResource RevoSecondaryButtonStyle}"
+                                    Click="ClearAllButton_Click"/>
+                        </StackPanel>
+
+                        <TextBlock x:Name="SampleSummaryText"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center"
+                                   FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                   FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                   Foreground="{DynamicResource RevoTheme_Settings_AccentText}"/>
+                    </Grid>
+
+                    <!-- WARNING BANNER -->
+                    <Border x:Name="WarningBanner" Grid.Row="3" Margin="0,0,0,8"
+                            Visibility="Collapsed"
+                            Background="{DynamicResource RevoTheme_Surface_FFF0CC}"
+                            BorderBrush="{DynamicResource RevoTheme_Text_A36A00}"
+                            BorderThickness="1" CornerRadius="6" Padding="10,6">
+                        <TextBlock x:Name="WarningBannerText"
+                                   TextWrapping="Wrap"
+                                   FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                   Foreground="{DynamicResource RevoTheme_Text_A36A00}"/>
+                    </Border>
+
+                    <!-- PREVIEW DATAGRID -->
+                    <DataGrid x:Name="DimensionsGrid"
+                              Grid.Row="4"
+                              AutoGenerateColumns="False"
+                              CanUserAddRows="False"
+                              CanUserDeleteRows="False"
+                              CanUserSortColumns="False"
+                              SelectionMode="Single"
+                              SelectionUnit="FullRow"
+                              IsReadOnly="True"
+                              HeadersVisibility="Column"
+                              GridLinesVisibility="Horizontal"
+                              HorizontalGridLinesBrush="{DynamicResource RevoTheme_DataGridDivider}"
+                              Background="{DynamicResource RevoTheme_DataGridRowSurface}"
+                              RowBackground="{DynamicResource RevoTheme_DataGridRowSurface}"
+                              AlternatingRowBackground="{DynamicResource RevoTheme_DataGridAltRowSurface}"
+                              BorderBrush="{DynamicResource RevoTheme_DataGridDivider}"
+                              BorderThickness="1">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="#" Binding="{Binding Order}" Width="44"/>
+                            <DataGridTextColumn Header="Type" Binding="{Binding DimensionType}" Width="86"/>
+                            <DataGridTextColumn Header="Measured" Binding="{Binding MeasuredDisplay}" Width="95"/>
+                            <DataGridTextColumn Header="Current" Binding="{Binding CurrentDisplay}" Width="*"/>
+                            <DataGridTextColumn Header="Preview" Binding="{Binding PreviewText}" Width="*"/>
+                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="165"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+
+                <!-- FOOTER -->
+                <Border Grid.Row="3"
+                        Background="{DynamicResource RevoTheme_Surface_ECECEC}"
+                        BorderBrush="{DynamicResource RevoTheme_Border_D8D8D8}"
+                        BorderThickness="0,1,0,0"
+                        CornerRadius="0,0,11,11"
+                        Padding="14,10">
+                    <Grid>
+                        <TextBlock x:Name="SelectionCountText"
+                                   HorizontalAlignment="Left"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource RevoTheme_Text_777777}"
+                                   FontSize="{DynamicResource RevoTypography_Size_Body}"
+                                   FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                   Text="RevoCAD"/>
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="Close"
+                                    Width="96"
+                                    Height="30"
+                                    Margin="0,0,8,0"
+                                    IsCancel="True"
+                                    Style="{StaticResource RevoSecondaryButtonStyle}"
+                                    Click="CloseButton_Click"/>
+                            <Button x:Name="ApplyButton"
+                                    Content="Apply"
+                                    Width="110"
+                                    Height="30"
+                                    IsDefault="True"
+                                    Style="{StaticResource PrimaryApplyButtonStyle}"
+                                    Click="ApplyButton_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

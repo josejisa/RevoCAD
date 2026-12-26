@@ -14,6 +14,7 @@ using AcadApp = Autodesk.AutoCAD.ApplicationServices.Application;
 [assembly: ExtensionApplication(typeof(RevoCAD.App.App))]
 [assembly: CommandClass(typeof(BrandCommand))]
 [assembly: CommandClass(typeof(SettingsCommand))]
+[assembly: CommandClass(typeof(DimPrefixSuffixCommand))]
 
 namespace RevoCAD.App
 {
@@ -89,6 +90,19 @@ namespace RevoCAD.App
                 tooltip: "Choose the appearance of RevoCAD windows (Follow AutoCAD, Light, or Dark).",
                 resourceName: "RevoCAD.Resources.icon_Settings.png"));
             tab.Panels.Add(settingsPanel);
+
+            // ============================================================
+            // ANNOTATION PANEL
+            // ============================================================
+            var annotationSource = new RibbonPanelSource { Title = "Annotation" };
+            var annotationPanel = new RibbonPanel { Source = annotationSource };
+            annotationSource.Items.Add(CreatePushButton(
+                id: "cmdRevoCadDimPrefixSuffix",
+                text: "Dim\nPrefix/Suffix",
+                commandName: "REVODIMTEXT",
+                tooltip: "Add sequential or fixed prefixes and suffixes to dimensions without changing measured values.",
+                resourceName: "RevoCAD.Resources.icon_DimPrefixSuffix.png"));
+            tab.Panels.Add(annotationPanel);
         }
 
         private static RibbonButton CreatePushButton(
