@@ -67,11 +67,11 @@ namespace RevoCAD.UI
             {
                 PrefixMode = prefixMode,
                 PrefixValue = PrefixValueBox?.Text ?? string.Empty,
-                PrefixSeparator = ReadSeparator(PrefixSeparatorCombo),
+                PrefixSeparator = ReadSeparator(PrefixSeparatorCombo, PrefixCustomSeparatorBox),
                 PrefixStep = ParseStep(PrefixStepBox?.Text),
                 SuffixMode = suffixMode,
                 SuffixValue = SuffixValueBox?.Text ?? string.Empty,
-                SuffixSeparator = ReadSeparator(SuffixSeparatorCombo),
+                SuffixSeparator = ReadSeparator(SuffixSeparatorCombo, SuffixCustomSeparatorBox),
                 SuffixStep = ParseStep(SuffixStepBox?.Text),
                 ExistingMode = existingMode,
                 SkipManualOverrides = SkipManualCheckBox?.IsChecked == true
@@ -305,14 +305,17 @@ namespace RevoCAD.UI
             return DimExistingMode.ReplacePrefixSuffix;
         }
 
-        private static string ReadSeparator(ComboBox combo)
+        private static string ReadSeparator(ComboBox combo, TextBox customBox)
         {
             if (combo == null) return string.Empty;
             var selected = combo.SelectedItem as ComboBoxItem;
-            if (selected != null && string.Equals(Convert.ToString(selected.Content), combo.Text, StringComparison.Ordinal))
-                return Convert.ToString(selected.Tag) ?? string.Empty;
+            string tag = Convert.ToString(selected?.Tag) ?? string.Empty;
+            bool isCustom = string.Equals(tag, "__CUSTOM__", StringComparison.Ordinal);
 
-            return combo.Text ?? string.Empty;
+            if (customBox != null)
+                customBox.Visibility = isCustom ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+
+            return isCustom ? (customBox?.Text ?? string.Empty) : tag;
         }
 
         private static int ParseStep(string text)
