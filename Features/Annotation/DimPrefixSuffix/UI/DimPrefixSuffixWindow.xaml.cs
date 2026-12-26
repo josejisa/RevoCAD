@@ -276,7 +276,6 @@ namespace RevoCAD.UI
                     summary += $"\n{result.UnchangedCount} dimension(s) were already up to date.";
 
                 ShowDialogMessage("Dim Prefix / Suffix", summary, RevoDialogType.Success);
-                DialogResult = true;
                 Close();
             }
             catch (System.Exception ex)
