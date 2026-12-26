@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window FontFamily="{DynamicResource RevoTypography_FontFamily}"
+        FontSize="{DynamicResource RevoTypography_Size_Body}"
+        x:Class="RevoCAD.UI.DimPrefixSuffixAboutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="About Dim Prefix / Suffix"
+        Width="540"
+        Height="510"
+        MinWidth="540"
+        MinHeight="510"
+        MaxWidth="540"
+        MaxHeight="510"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="Transparent"
+        ShowInTaskbar="False">
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/RevoCAD;component/Resources/Styles/RevoButtonStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <Style x:Key="HelpSectionIconTileStyle" TargetType="Border">
+                <Setter Property="Width" Value="34"/>
+                <Setter Property="Height" Value="34"/>
+                <Setter Property="Background" Value="{DynamicResource RevoTheme_Surface_F1F6FE}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_D9E7FA}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="CornerRadius" Value="6"/>
+                <Setter Property="VerticalAlignment" Value="Top"/>
+            </Style>
+
+            <Style x:Key="HelpSectionTitleStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+                <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_WindowTitle}"/>
+                <Setter Property="FontWeight" Value="{DynamicResource RevoTypography_WeightSemiBold}"/>
+                <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_374354}"/>
+            </Style>
+
+            <Style x:Key="HelpSectionDescriptionStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+                <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Support}"/>
+                <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_687788}"/>
+                <Setter Property="TextWrapping" Value="Wrap"/>
+                <Setter Property="Margin" Value="0,3,0,0"/>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid Background="Transparent">
+        <Border x:Name="RevoWindowFrame"
+                Margin="11"
+                Background="{DynamicResource RevoTheme_Surface_FFFFFF}"
+                BorderBrush="{DynamicResource RevoTheme_WindowChromeBorder}"
+                BorderThickness="1.5"
+                CornerRadius="12"
+                Effect="{DynamicResource RevoTheme_WindowChromeShadow}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="68"/>
+                    <RowDefinition Height="1"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="62"/>
+                </Grid.RowDefinitions>
+
+                <!-- HEADER -->
+                <Grid Grid.Row="0" Background="Transparent" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="56"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="42"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Width="32" Height="32"
+                            Margin="18,0,0,0" VerticalAlignment="Center"
+                            Background="{DynamicResource RevoTheme_Surface_F1F6FE}"
+                            BorderBrush="{DynamicResource RevoTheme_Border_D5E5FB}"
+                            BorderThickness="1" CornerRadius="7">
+                        <Grid Width="19" Height="19">
+                            <Ellipse Stroke="{DynamicResource RevoTheme_Ink_2F80ED}" StrokeThickness="1.8"/>
+                            <TextBlock Text="?" FontFamily="Segoe UI" FontSize="13" FontWeight="Bold"
+                                       Foreground="{DynamicResource RevoTheme_Text_2F80ED}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Margin="0,-1,0,0"/>
+                        </Grid>
+                    </Border>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
+                        <TextBlock Text="About Dim Prefix / Suffix"
+                                   FontFamily="{DynamicResource RevoTypography_FontFamily}"
+                                   FontSize="{DynamicResource RevoTypography_Size_WindowTitle}"
+                                   FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                   Foreground="{DynamicResource RevoTheme_Text_3C4654}"/>
+                        <TextBlock Text="RevoCAD · Annotation tools overview"
+                                   FontFamily="{DynamicResource RevoTypography_FontFamily}"
+                                   FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                   Margin="0,3,0,0"
+                                   Foreground="{DynamicResource RevoTheme_Text_718299}"/>
+                    </StackPanel>
+
+                    <Button Grid.Column="2" Width="30" Height="30"
+                            Margin="0,8,8,0" VerticalAlignment="Top"
+                            ToolTip="Close" Click="CloseButton_Click"
+                            Style="{StaticResource RevoSquareGhostIconButtonStyle}"
+                            Content="&#xE711;"/>
+                </Grid>
+
+                <Border Grid.Row="1" Background="{DynamicResource RevoTheme_Surface_E0E5EC}"/>
+
+                <!-- BODY -->
+                <ScrollViewer Grid.Row="2" Padding="22,16,22,16"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <TextBlock Text="Add fixed or sequential prefixes and suffixes to AutoCAD dimensions in order without altering their live measured values."
+                                   FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                   Foreground="{DynamicResource RevoTheme_Text_647385}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,18"/>
+
+                        <!-- Section 1: Smart Selection & Ordering -->
+                        <Grid Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="46"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource HelpSectionIconTileStyle}">
+                                <Path Width="18" Height="18" Stretch="Uniform"
+                                      Stroke="{DynamicResource RevoTheme_Ink_2F80ED}" StrokeThickness="1.7"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Data="M 3,4 L 15,4 M 3,9 L 11,9 M 3,14 L 8,14 M 13,10 L 15,12 L 13,14"/>
+                            </Border>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="1. Smart Selection &amp; Ordering" Style="{StaticResource HelpSectionTitleStyle}"/>
+                                <TextBlock Style="{StaticResource HelpSectionDescriptionStyle}"
+                                           Text="Pre-selected or window-selected dimensions are automatically ordered left-to-right and bottom-to-top. Use Pick in Order to record exact click sequence, and the up/down arrows to fine-tune the list."/>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Section 2: Sequential & Fixed Formatting -->
+                        <Grid Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="46"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource HelpSectionIconTileStyle}">
+                                <Path Width="18" Height="18" Stretch="Uniform"
+                                      Stroke="{DynamicResource RevoTheme_Ink_2F80ED}" StrokeThickness="1.7"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Data="M 4,6 L 14,6 M 4,12 L 14,12 M 7,3 L 6,15 M 12,3 L 11,15"/>
+                            </Border>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="2. Sequential &amp; Fixed Formatting" Style="{StaticResource HelpSectionTitleStyle}"/>
+                                <TextBlock Style="{StaticResource HelpSectionDescriptionStyle}"
+                                           Text="Supports alphabetic (A, B, AA), numeric (1, 01), and alphanumeric sequences (A1, DIM-01) with customizable separators (=, :, -, space, or Custom...) and step increments."/>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Section 3: Associative Value Protection -->
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="46"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource HelpSectionIconTileStyle}">
+                                <Path Width="18" Height="18" Stretch="Uniform"
+                                      Stroke="{DynamicResource RevoTheme_Ink_2F80ED}" StrokeThickness="1.7"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Data="M 9,2 L 15,5 L 15,9 C 15,13 12.2,15.8 9,17 C 5.8,15.8 3,13 3,9 L 3,5 Z M 6.5,9.5 L 8.2,11.2 L 12,7.5"/>
+                            </Border>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="3. Associative Value Protection" Style="{StaticResource HelpSectionTitleStyle}"/>
+                                <TextBlock Style="{StaticResource HelpSectionDescriptionStyle}"
+                                           Text="Writes using AutoCAD's &lt;&gt; placeholder so measured values remain dynamic and style units are preserved. Dimensions with hardcoded manual overrides (without &lt;&gt;) are skipped safely by default."/>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- FOOTER -->
+                <Border Grid.Row="3"
+                        Background="{DynamicResource RevoTheme_Surface_FAFAFA}"
+                        BorderBrush="{DynamicResource RevoTheme_Border_E0E5EC}"
+                        BorderThickness="0,1,0,0"
+                        CornerRadius="0,0,11,11"
+                        Padding="18,12">
+                    <Grid>
+                        <TextBlock Text="RevoCAD"
+                                   VerticalAlignment="Center"
+                                   FontSize="{DynamicResource RevoTypography_Size_Body}"
+                                   FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                   Foreground="{DynamicResource RevoTheme_Text_777777}"/>
+                        <Button Content="Close"
+                                Width="96"
+                                Height="30"
+                                IsDefault="True"
+                                IsCancel="True"
+                                HorizontalAlignment="Right"
+                                Style="{StaticResource RevoSecondaryButtonStyle}"
+                                Click="CloseButton_Click"/>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

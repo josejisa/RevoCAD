@@ -81,6 +81,7 @@
 			<_RevoClassedXaml Include="Features\About\UI\AboutWindow.xaml" />
 			<_RevoClassedXaml Include="Features\Settings\UI\SettingsWindow.xaml" />
 			<_RevoClassedXaml Include="Features\Annotation\DimPrefixSuffix\UI\DimPrefixSuffixWindow.xaml" />
+			<_RevoClassedXaml Include="Features\Annotation\DimPrefixSuffix\UI\DimPrefixSuffixAboutWindow.xaml" />
 			<_RevoClassedXaml Include="Shared\UI\Dialogs\RevoDialogWindow.xaml" />
 			<_RevoExpectedWpfCode Include="@(_RevoClassedXaml->'$(IntermediateOutputPath)%(RelativeDir)%(Filename).g.cs')" />
 			<_RevoMissingWpfCode Include="@(_RevoExpectedWpfCode)" Condition="!Exists('%(_RevoExpectedWpfCode.Identity)')" />

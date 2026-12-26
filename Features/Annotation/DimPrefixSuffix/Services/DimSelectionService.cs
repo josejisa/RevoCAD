@@ -26,8 +26,10 @@ namespace RevoCAD.Services
 
             Editor ed = doc.Editor;
             PromptSelectionResult implied = ed.SelectImplied();
+            var sortable = new List<(ObjectId Id, double X, double Y)>();
             if (implied.Status == PromptStatus.OK && implied.Value != null)
             {
+                var seen = new HashSet<ObjectId>();
                 using (Transaction tr = doc.TransactionManager.StartTransaction())
                 {
                     foreach (SelectedObject sel in implied.Value)
@@ -36,8 +38,11 @@ namespace RevoCAD.Services
                         var ent = tr.GetObject(sel.ObjectId, OpenMode.ForRead, false) as Dimension;
                         if (ent != null)
                         {
-                            if (!ids.Contains(sel.ObjectId))
-                                ids.Add(sel.ObjectId);
+                            if (seen.Add(sel.ObjectId))
+                            {
+                                (double x, double y) = GetDimensionAnchor(ent);
+                                sortable.Add((sel.ObjectId, x, y));
+                            }
                         }
                         else
                         {
@@ -47,6 +52,10 @@ namespace RevoCAD.Services
                     tr.Commit();
                 }
             }
+
+            sortable.Sort(CompareSpatialOrder);
+            foreach (var entry in sortable)
+                ids.Add(entry.Id);
 
             return LoadDimensionItems(doc, ids);
         }
@@ -123,14 +132,54 @@ namespace RevoCAD.Services
             PromptSelectionResult psr = ed.GetSelection(opts, filter);
             if (psr.Status == PromptStatus.OK && psr.Value != null)
             {
-                foreach (SelectedObject sel in psr.Value)
+                var newlySelected = new List<(ObjectId Id, double X, double Y)>();
+                using (Transaction tr = doc.TransactionManager.StartTransaction())
                 {
-                    if (sel != null && seen.Add(sel.ObjectId))
-                        result.Add(sel.ObjectId);
+                    foreach (SelectedObject sel in psr.Value)
+                    {
+                        if (sel != null && seen.Add(sel.ObjectId))
+                        {
+                            var dim = tr.GetObject(sel.ObjectId, OpenMode.ForRead, false) as Dimension;
+                            if (dim != null)
+                            {
+                                (double x, double y) = GetDimensionAnchor(dim);
+                                newlySelected.Add((sel.ObjectId, x, y));
+                            }
+                        }
+                    }
+                    tr.Commit();
                 }
+
+                newlySelected.Sort(CompareSpatialOrder);
+                foreach (var entry in newlySelected)
+                    result.Add(entry.Id);
             }
 
             return result;
+        }
+
+        private static (double X, double Y) GetDimensionAnchor(Dimension dim)
+        {
+            try
+            {
+                return (dim.TextPosition.X, dim.TextPosition.Y);
+            }
+            catch (System.Exception)
+            {
+                return (0.0, 0.0);
+            }
+        }
+
+        private static int CompareSpatialOrder((ObjectId Id, double X, double Y) a, (ObjectId Id, double X, double Y) b)
+        {
+            double ax = Math.Round(a.X, 3);
+            double bx = Math.Round(b.X, 3);
+            int cmpX = ax.CompareTo(bx);
+            if (cmpX != 0) return cmpX;
+
+            double ay = Math.Round(a.Y, 3);
+            double by = Math.Round(b.Y, 3);
+            return ay.CompareTo(by);
         }
 
         public static List<DimSelectionItem> LoadDimensionItems(Document doc, IEnumerable<ObjectId> ids)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -29,6 +30,12 @@ namespace RevoCAD.UI
             InitializeComponent();
             ThemeService.Attach(this);
             BrandLogoService.Attach(this, LogoImage);
+
+            string rawName = doc?.Name ?? string.Empty;
+            string displayName = string.IsNullOrWhiteSpace(rawName) ? "Untitled.dwg" : Path.GetFileName(rawName);
+            ActiveDrawingTextBlock.Text = displayName;
+            if (!string.IsNullOrWhiteSpace(rawName))
+                ActiveDrawingTextBlock.ToolTip = rawName;
 
             if (initialItems != null)
             {
@@ -330,6 +337,15 @@ namespace RevoCAD.UI
             if (e.ChangedButton != MouseButton.Left) return;
             try { DragMove(); }
             catch (InvalidOperationException) { }
+        }
+
+        private void HelpButton_Click(object sender, RoutedEventArgs e)
+        {
+            var about = new DimPrefixSuffixAboutWindow
+            {
+                Owner = this
+            };
+            about.ShowDialog();
         }
 
         private void CloseButton_Click(object sender, RoutedEventArgs e)
