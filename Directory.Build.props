@@ -1,0 +1,15 @@
+<Project>
+  <!-- Import before SDK restore/markup evaluation. Applies only to the add-in,
+       not to any test projects beneath Pruebas. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'RevoCAD'">
+    <!-- The IDE must not skip the target that verifies/builds exact API outputs,
+         even when the ordinary family DLL is already up to date. -->
+    <DisableFastUpToDateCheck Condition="'$(AcadVersion)' == ''">true</DisableFastUpToDateCheck>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'RevoCAD' And ('$(AcadVersion)' == '2021' Or '$(AcadVersion)' == '2022' Or '$(AcadVersion)' == '2023' Or '$(AcadVersion)' == '2024' Or '$(AcadVersion)' == '2025' Or '$(AcadVersion)' == '2026' Or '$(AcadVersion)' == '2027')">
+    <!-- Preserve explicit overrides supplied by official build scripts.
+         Plain -p:AcadVersion=YYYY must also isolate NuGet and WPF intermediates. -->
+    <BaseIntermediateOutputPath Condition="'$(BaseIntermediateOutputPath)' == ''">obj\Acad$(AcadVersion)\</BaseIntermediateOutputPath>
+    <MSBuildProjectExtensionsPath Condition="'$(MSBuildProjectExtensionsPath)' == ''">$(BaseIntermediateOutputPath)</MSBuildProjectExtensionsPath>
+  </PropertyGroup>
+</Project>

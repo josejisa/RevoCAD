@@ -1,0 +1,107 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<!-- Multi-PC: VS 2026 / MSBuild 18+ includes AutoCAD 2027 (.NET 10) automatically. -->
+		<IncludeAcad2027 Condition="'$(IncludeAcad2027)' == ''">$([MSBuild]::VersionGreaterThanOrEquals('$(MSBuildVersion)', '18.0'))</IncludeAcad2027>
+		<TargetFrameworks>net48;net8.0-windows</TargetFrameworks>
+		<TargetFrameworks Condition="'$(IncludeAcad2027)' == 'true'">net48;net8.0-windows;net10.0-windows</TargetFrameworks>
+		<TargetFrameworks Condition="'$(AcadVersion)' == '2021' Or '$(AcadVersion)' == '2022' Or '$(AcadVersion)' == '2023' Or '$(AcadVersion)' == '2024'">net48</TargetFrameworks>
+		<TargetFrameworks Condition="'$(AcadVersion)' == '2025' Or '$(AcadVersion)' == '2026'">net8.0-windows</TargetFrameworks>
+		<TargetFrameworks Condition="'$(AcadVersion)' == '2027'">net10.0-windows</TargetFrameworks>
+
+		<BaseOutputPath Condition="'$(AcadVersion)' != ''">bin\Acad$(AcadVersion)\</BaseOutputPath>
+		<DefaultItemExcludes>$(DefaultItemExcludes);bin\**;obj\**;Pruebas\**;Resources\Edicion\**</DefaultItemExcludes>
+
+		<UseWindowsForms>true</UseWindowsForms>
+		<UseWPF>true</UseWPF>
+		<Platforms>x64</Platforms>
+		<PlatformTarget>x64</PlatformTarget>
+		<LangVersion>latest</LangVersion>
+		<CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+
+		<!-- Optional deploy skip switches (analogous to RevoManager). -->
+		<SkipAcad2021Deploy Condition="'$(SkipAcad2021Deploy)' == ''">false</SkipAcad2021Deploy>
+		<SkipAcad2024Deploy Condition="'$(SkipAcad2024Deploy)' == ''">false</SkipAcad2024Deploy>
+		<SkipAcad2025Deploy Condition="'$(SkipAcad2025Deploy)' == ''">false</SkipAcad2025Deploy>
+	</PropertyGroup>
+
+	<PropertyGroup>
+		<AcadApiVersion Condition="'$(AcadVersion)' == '2021'">24.0.0</AcadApiVersion>
+		<AcadApiVersion Condition="'$(AcadVersion)' == '2022'">24.1.51000</AcadApiVersion>
+		<AcadApiVersion Condition="'$(AcadVersion)' == '2023'">24.2.0</AcadApiVersion>
+		<AcadApiVersion Condition="'$(AcadVersion)' == '2024'">24.3.0</AcadApiVersion>
+		<AcadApiVersion Condition="'$(AcadVersion)' == '2025'">25.0.1</AcadApiVersion>
+		<AcadApiVersion Condition="'$(AcadVersion)' == '2026'">25.1.0</AcadApiVersion>
+		<AcadApiVersion Condition="'$(AcadVersion)' == '2027'">26.0.0</AcadApiVersion>
+
+		<!-- Default family API versions when AcadVersion is not explicitly passed. -->
+		<AcadApiVersion Condition="'$(AcadApiVersion)' == '' And '$(TargetFramework)' == 'net48'">24.0.0</AcadApiVersion>
+		<AcadApiVersion Condition="'$(AcadApiVersion)' == '' And '$(TargetFramework)' == 'net8.0-windows'">25.0.1</AcadApiVersion>
+		<AcadApiVersion Condition="'$(AcadApiVersion)' == '' And '$(TargetFramework)' == 'net10.0-windows'">26.0.0</AcadApiVersion>
+	</PropertyGroup>
+
+	<ItemGroup Condition="'$(TargetFramework)' != ''">
+		<PackageReference Include="AutoCAD.NET" Version="$(AcadApiVersion)" ExcludeAssets="runtime" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<EmbeddedResource Remove="Resources\Edicion\**" />
+		<EmbeddedResource Include="Resources\Branding\logo_RevoCAD_Horizontal*.png">
+			<LogicalName>RevoCAD.Resources.%(Filename)%(Extension)</LogicalName>
+		</EmbeddedResource>
+		<EmbeddedResource Include="Resources\Icons\Ribbon\RevoCAD\icon_RevoCAD.png" LogicalName="RevoCAD.Resources.icon_RevoCAD.png" />
+		<EmbeddedResource Include="Resources\Icons\Ribbon\Settings\icon_Settings.png" LogicalName="RevoCAD.Resources.icon_Settings.png" />
+	</ItemGroup>
+
+	<ItemGroup Condition="'$(TargetFramework)' == 'net48' And '$(AcadVersion)' == ''">
+		<AcadTargetVersion Include="2021;2022;2023;2024" />
+	</ItemGroup>
+	<ItemGroup Condition="'$(TargetFramework)' == 'net8.0-windows' And '$(AcadVersion)' == ''">
+		<AcadTargetVersion Include="2025;2026" />
+	</ItemGroup>
+	<ItemGroup Condition="'$(TargetFramework)' == 'net10.0-windows' And '$(AcadVersion)' == ''">
+		<AcadTargetVersion Include="2027" />
+	</ItemGroup>
+	<ItemGroup Condition="'$(AcadVersion)' != ''">
+		<AcadTargetVersion Include="$(AcadVersion)" />
+	</ItemGroup>
+
+	<ItemGroup Condition="'$(TargetFramework)' != ''">
+		<AcadDeployTargetVersion Include="@(AcadTargetVersion)" />
+		<AcadDeployTargetVersion Remove="2021" Condition="'$(SkipAcad2021Deploy)' == 'true'" />
+		<AcadDeployTargetVersion Remove="2024" Condition="'$(SkipAcad2024Deploy)' == 'true'" />
+		<AcadDeployTargetVersion Remove="2025" Condition="'$(SkipAcad2025Deploy)' == 'true'" />
+	</ItemGroup>
+
+	<!-- WPF incremental recovery for classed XAML windows. -->
+	<Target Name="RevoRepairMissingWpfGeneratedSources"
+            BeforeTargets="MarkupCompilePass1"
+            Condition="'$(TargetFramework)' != '' And '$(UseWPF)' == 'true' And '$(DesignTimeBuild)' != 'true' And '$(MSBuildProjectName)' == 'RevoCAD'">
+		<ItemGroup>
+			<_RevoClassedXaml Include="Features\About\UI\AboutWindow.xaml" />
+			<_RevoClassedXaml Include="Features\Settings\UI\SettingsWindow.xaml" />
+			<_RevoClassedXaml Include="Shared\UI\Dialogs\RevoDialogWindow.xaml" />
+			<_RevoExpectedWpfCode Include="@(_RevoClassedXaml->'$(IntermediateOutputPath)%(RelativeDir)%(Filename).g.cs')" />
+			<_RevoMissingWpfCode Include="@(_RevoExpectedWpfCode)" Condition="!Exists('%(_RevoExpectedWpfCode.Identity)')" />
+		</ItemGroup>
+		<Message Importance="high"
+				 Condition="'@(_RevoMissingWpfCode)' != ''"
+				 Text="RevoCAD WPF: generated .g.cs missing; refreshing markup cache for $(TargetFramework) ($(Configuration)|$(Platform))." />
+		<Delete Files="$(IntermediateOutputPath)$(AssemblyName)_MarkupCompile.cache"
+				Condition="'@(_RevoMissingWpfCode)' != '' And Exists('$(IntermediateOutputPath)$(AssemblyName)_MarkupCompile.cache')" />
+		<Delete Files="$(IntermediateOutputPath)$(AssemblyName)_MarkupCompile.lref"
+				Condition="'@(_RevoMissingWpfCode)' != '' And Exists('$(IntermediateOutputPath)$(AssemblyName)_MarkupCompile.lref')" />
+	</Target>
+
+	<Target Name="WarnFamilyBuild" BeforeTargets="PrepareForBuild" Condition="'$(TargetFramework)' != '' And '$(AcadVersion)' == ''">
+		<Warning Text="Family build: exact AutoCAD API builds follow for the active framework." />
+	</Target>
+
+	<Target Name="ValidateAcadTarget" BeforeTargets="PrepareForBuild" Condition="'$(TargetFramework)' != '' And '$(AcadVersion)' != ''">
+		<Error Condition="'$(AcadVersion)' != '2021' And '$(AcadVersion)' != '2022' And '$(AcadVersion)' != '2023' And '$(AcadVersion)' != '2024' And '$(AcadVersion)' != '2025' And '$(AcadVersion)' != '2026' And '$(AcadVersion)' != '2027'" Text="Unsupported AcadVersion=$(AcadVersion). Supported targets: 2021-2027." />
+		<Error Condition="('$(AcadVersion)' == '2021' Or '$(AcadVersion)' == '2022' Or '$(AcadVersion)' == '2023' Or '$(AcadVersion)' == '2024') And '$(TargetFramework)' != 'net48'" Text="AutoCAD $(AcadVersion) requires net48, not $(TargetFramework)." />
+		<Error Condition="('$(AcadVersion)' == '2025' Or '$(AcadVersion)' == '2026') And '$(TargetFramework)' != 'net8.0-windows'" Text="AutoCAD $(AcadVersion) requires net8.0-windows, not $(TargetFramework)." />
+		<Error Condition="'$(AcadVersion)' == '2027' And '$(TargetFramework)' != 'net10.0-windows'" Text="AutoCAD 2027 requires net10.0-windows, not $(TargetFramework)." />
+	</Target>
+
+	<Import Project="RevoCAD.MultiAcad.targets" />
+</Project>

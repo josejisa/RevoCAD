@@ -1,0 +1,40 @@
+<Project>
+  <Target Name="RevoBuildExactFamily"
+          AfterTargets="Build"
+          Condition="'$(MSBuildProjectName)' == 'RevoCAD' And '$(DesignTimeBuild)' != 'true' And '$(TargetFramework)' != '' And '$(AcadVersion)' == ''">
+    <Error Condition="'$(OS)' != 'Windows_NT'" Text="RevoCAD exact AutoCAD API/WPF builds require Windows." />
+    <Error Condition="'@(AcadTargetVersion)' == ''" Text="No AutoCAD versions are assigned to $(TargetFramework)." />
+    <Message Importance="high" Text="Building AutoCAD %(AcadTargetVersion.Identity) against its exact API ($(TargetFramework))." />
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)"
+          Command="dotnet build &quot;$(MSBuildProjectFullPath)&quot; -c &quot;$(Configuration)&quot; -f &quot;$(TargetFramework)&quot; --nologo &quot;-p:AcadVersion=%(AcadTargetVersion.Identity)&quot; &quot;-p:Platform=x64&quot; &quot;-p:IncludeAcad2027=$(IncludeAcad2027)&quot; &quot;-p:BaseOutputPath=bin/Acad%(AcadTargetVersion.Identity)/&quot; &quot;-p:BaseIntermediateOutputPath=obj/Acad%(AcadTargetVersion.Identity)/&quot; &quot;-p:MSBuildProjectExtensionsPath=obj/Acad%(AcadTargetVersion.Identity)/&quot; &quot;-p:SkipPluginDeploy=true&quot; &quot;-p:BuildingInsideVisualStudio=false&quot; &quot;-p:DesignTimeBuild=false&quot;" />
+    <ItemGroup>
+      <_RevoExactFamilyArtifact Include="@(AcadTargetVersion)">
+        <BinaryPath>$(MSBuildProjectDirectory)\bin\Acad%(AcadTargetVersion.Identity)\$(Configuration)\$(TargetFramework)\RevoCAD.dll</BinaryPath>
+      </_RevoExactFamilyArtifact>
+    </ItemGroup>
+    <Error Condition="!Exists('%(_RevoExactFamilyArtifact.BinaryPath)')" Text="Missing exact AutoCAD %(_RevoExactFamilyArtifact.Identity) DLL: %(_RevoExactFamilyArtifact.BinaryPath). No family-build deployment will be performed." />
+  </Target>
+
+  <!-- Auto-deploy to %APPDATA%\Autodesk\ApplicationPlugins\RevoCAD.bundle on Debug build. -->
+  <Target Name="CopyPlugin"
+          AfterTargets="Build"
+          DependsOnTargets="RevoBuildExactFamily"
+          Condition="'$(MSBuildProjectName)' == 'RevoCAD' And '$(Configuration)' == 'Debug' And '$(DesignTimeBuild)' != 'true' And '$(TargetFramework)' != '' And '$(SkipPluginDeploy)' != 'true'">
+    <Error Condition="'@(AcadDeployTargetVersion)' != '' And '$(AppData)' == ''" Text="AppData is not available; RevoCAD deployment cannot be performed." />
+    <PropertyGroup>
+      <RevoBundleRoot>$(AppData)\Autodesk\ApplicationPlugins\RevoCAD.bundle</RevoBundleRoot>
+    </PropertyGroup>
+    <ItemGroup>
+      <_RevoDeploy Include="@(AcadDeployTargetVersion)">
+        <BinaryPath Condition="'$(AcadVersion)' == ''">$(MSBuildProjectDirectory)\bin\Acad%(AcadDeployTargetVersion.Identity)\$(Configuration)\$(TargetFramework)\RevoCAD.dll</BinaryPath>
+        <BinaryPath Condition="'$(AcadVersion)' != ''">$(TargetPath)</BinaryPath>
+        <InstallDir>$(RevoBundleRoot)\Contents\Acad%(AcadDeployTargetVersion.Identity)</InstallDir>
+      </_RevoDeploy>
+    </ItemGroup>
+    <Error Condition="'@(_RevoDeploy)' != '' And !Exists('%(_RevoDeploy.BinaryPath)')" Text="Missing exact AutoCAD %(_RevoDeploy.Identity) DLL: %(_RevoDeploy.BinaryPath)." />
+    <Message Text="Deploying exact AutoCAD %(_RevoDeploy.Identity) DLL to %(_RevoDeploy.InstallDir). Close AutoCAD before deploying." Importance="high" Condition="'@(_RevoDeploy)' != ''" />
+    <MakeDir Directories="$(RevoBundleRoot);%(_RevoDeploy.InstallDir)" Condition="'@(_RevoDeploy)' != ''" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\PackageContents.xml" DestinationFolder="$(RevoBundleRoot)" Condition="'@(_RevoDeploy)' != ''" />
+    <Copy SourceFiles="%(_RevoDeploy.BinaryPath)" DestinationFolder="%(_RevoDeploy.InstallDir)" Condition="'@(_RevoDeploy)' != ''" />
+  </Target>
+</Project>
