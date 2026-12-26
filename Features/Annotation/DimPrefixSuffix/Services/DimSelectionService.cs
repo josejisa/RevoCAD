@@ -76,30 +76,66 @@ namespace RevoCAD.Services
             if (doc == null) return result;
             Editor ed = doc.Editor;
 
-            while (true)
+            HighlightEntities(doc, result, highlight: true);
+            try
             {
-                int nextIndex = result.Count + 1;
-                var opts = new PromptEntityOptions($"\nSelect dimension #{nextIndex} in order (Enter or Esc to finish): ");
-                opts.SetRejectMessage("\nOnly Dimension objects are allowed.");
-                opts.AddAllowedClass(typeof(Dimension), false);
-                opts.AllowNone = true;
-
-                PromptEntityResult per = ed.GetEntity(opts);
-                if (per.Status != PromptStatus.OK)
-                    break;
-
-                if (seen.Add(per.ObjectId))
+                while (true)
                 {
-                    result.Add(per.ObjectId);
-                    ed.WriteMessage($"\nAdded dimension #{result.Count}.");
+                    int nextIndex = result.Count + 1;
+                    var opts = new PromptEntityOptions($"\nSelect dimension #{nextIndex} in order (Enter or Esc to finish): ");
+                    opts.SetRejectMessage("\nOnly Dimension objects are allowed.");
+                    opts.AddAllowedClass(typeof(Dimension), false);
+                    opts.AllowNone = true;
+
+                    PromptEntityResult per = ed.GetEntity(opts);
+                    if (per.Status != PromptStatus.OK)
+                        break;
+
+                    if (seen.Add(per.ObjectId))
+                    {
+                        result.Add(per.ObjectId);
+                        HighlightEntities(doc, new[] { per.ObjectId }, highlight: true);
+                        ed.WriteMessage($"\nAdded dimension #{result.Count}.");
+                    }
+                    else
+                    {
+                        ed.WriteMessage("\nDimension already in selection order.");
+                    }
                 }
-                else
-                {
-                    ed.WriteMessage("\nDimension already in selection order.");
-                }
+            }
+            finally
+            {
+                HighlightEntities(doc, result, highlight: false);
             }
 
             return result;
+        }
+
+        private static void HighlightEntities(Document doc, IEnumerable<ObjectId> ids, bool highlight)
+        {
+            if (doc == null || ids == null) return;
+            try
+            {
+                using (Transaction tr = doc.TransactionManager.StartTransaction())
+                {
+                    foreach (ObjectId id in ids)
+                    {
+                        if (id.IsNull || id.IsErased) continue;
+                        var ent = tr.GetObject(id, OpenMode.ForRead, false) as Entity;
+                        if (ent == null) continue;
+                        if (highlight)
+                            ent.Highlight();
+                        else
+                            ent.Unhighlight();
+                    }
+                    tr.Commit();
+                }
+                doc.Editor.UpdateScreen();
+            }
+            catch (System.Exception)
+            {
+                // Visual highlight is best-effort and must never interrupt picking.
+            }
         }
 
         public static List<ObjectId> SelectDimensionsMultiple(Document doc, IEnumerable<ObjectId> existingIds)
