@@ -233,7 +233,7 @@ namespace RevoCAD.Services
         {
             try
             {
-                bool isAngular = dim is LineAngularDimension2 || dim is Point3AngularDimension2;
+                bool isAngular = dim is LineAngularDimension2 || dim is Point3AngularDimension;
                 if (isAngular)
                 {
                     double degrees = dim.Measurement * (180.0 / Math.PI);
@@ -255,7 +255,7 @@ namespace RevoCAD.Services
             if (dim is RadialDimension) return "Radial";
             if (dim is DiametricDimension) return "Diameter";
             if (dim is ArcDimension) return "Arc";
-            if (dim is LineAngularDimension2 || dim is Point3AngularDimension2) return "Angular";
+            if (dim is LineAngularDimension2 || dim is Point3AngularDimension) return "Angular";
             if (dim is OrdinateDimension) return "Ordinate";
             return "Dimension";
         }

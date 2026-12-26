@@ -10,6 +10,7 @@ using RevoCAD.Models;
 using RevoCAD.Services;
 using RevoCAD.Shared.UI;
 using AcadApp = Autodesk.AutoCAD.ApplicationServices.Application;
+using WpfVisibility = System.Windows.Visibility;
 
 namespace RevoCAD.UI
 {
@@ -156,12 +157,12 @@ namespace RevoCAD.UI
 
             if (messages.Count == 0)
             {
-                WarningBanner.Visibility = Visibility.Collapsed;
+                WarningBanner.Visibility = WpfVisibility.Collapsed;
                 WarningBannerText.Text = string.Empty;
             }
             else
             {
-                WarningBanner.Visibility = Visibility.Visible;
+                WarningBanner.Visibility = WpfVisibility.Visible;
                 WarningBannerText.Text = string.Join(" ", messages);
             }
         }
