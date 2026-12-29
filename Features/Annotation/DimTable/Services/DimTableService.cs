@@ -612,15 +612,25 @@ namespace RevoCAD.Services
                 var table = tr.GetObject(tableId, OpenMode.ForWrite, false) as Table;
                 if (table != null)
                 {
+                    table.SuppressRegenerateTable(true);
                     try
                     {
-                        if (table.Rows.Count > 0 && table.Columns.Count > 1)
-                            table.UnmergeCells(CellRange.Create(table, 0, 0, 0, table.Columns.Count - 1));
-                    }
-                    catch (System.Exception) { }
+                        try
+                        {
+                            if (table.Rows.Count > 0 && table.Columns.Count > 1)
+                                table.UnmergeCells(CellRange.Create(table, 0, 0, 0, table.Columns.Count - 1));
+                        }
+                        catch (System.Exception) { }
 
-                    PopulateTableContents(doc.Database, table, finalRows, options);
+                        PopulateTableContents(doc.Database, table, finalRows, options);
+                    }
+                    finally
+                    {
+                        table.SuppressRegenerateTable(false);
+                    }
+
                     table.GenerateLayout();
+                    table.RecomputeTableBlock(true);
                     table.RecordGraphicsModified(true);
                 }
                 tr.Commit();
@@ -649,6 +659,27 @@ namespace RevoCAD.Services
             totalWidth = colCount * (th * 10.0);
         }
 
+        private static void ResizeExistingTable(Table table, int targetRows, int targetCols, double defaultRowHeight, double defaultColWidth)
+        {
+            if (table.Columns.Count > targetCols)
+            {
+                table.DeleteColumns(targetCols, table.Columns.Count - targetCols);
+            }
+            else if (table.Columns.Count < targetCols)
+            {
+                table.InsertColumns(table.Columns.Count, defaultColWidth, targetCols - table.Columns.Count);
+            }
+
+            if (table.Rows.Count > targetRows)
+            {
+                table.DeleteRows(targetRows, table.Rows.Count - targetRows);
+            }
+            else if (table.Rows.Count < targetRows)
+            {
+                table.InsertRows(table.Rows.Count, defaultRowHeight, targetRows - table.Rows.Count);
+            }
+        }
+
         private static void PopulateTableContents(Database db, Table table, IList<DimTableRowItem> rows, DimTableOptions options)
         {
             DwgTextStyleOption style = options.TextStyle;
@@ -674,7 +705,12 @@ namespace RevoCAD.Services
             int rowCount = 2 + rows.Count;
 
             if (table.Rows.Count != rowCount || table.Columns.Count != colCount)
-                table.SetSize(rowCount, colCount);
+            {
+                if (table.Rows.Count > 0 && table.Columns.Count > 0)
+                    ResizeExistingTable(table, rowCount, colCount, th * 1.85, th * 8.0);
+                else
+                    table.SetSize(rowCount, colCount);
+            }
 
             double vMargin = Math.Min(0.06, th * 0.40);
             double hMargin = Math.Min(0.06, th * 0.50);
