@@ -638,7 +638,17 @@ namespace RevoCAD.Services
             int rowCount = 2 + rows.Count;
 
             table.SetSize(rowCount, colCount);
-            table.MergeCells(CellRange.Create(table, 0, 0, 0, colCount - 1));
+            if (colCount > 1)
+            {
+                try
+                {
+                    table.MergeCells(CellRange.Create(table, 0, 0, 0, colCount - 1));
+                }
+                catch (Autodesk.AutoCAD.Runtime.Exception)
+                {
+                    // Title row is already merged by the active TableStyle.
+                }
+            }
 
             // Title Row (Row 0) - Bold
             table.Rows[0].Height = th * 2.3;
