@@ -50,6 +50,8 @@
 		</EmbeddedResource>
 		<EmbeddedResource Include="Resources\Icons\Ribbon\RevoCAD\icon_RevoCAD.png" LogicalName="RevoCAD.Resources.icon_RevoCAD.png" />
 		<EmbeddedResource Include="Resources\Icons\Ribbon\Settings\icon_Settings.png" LogicalName="RevoCAD.Resources.icon_Settings.png" />
+		<EmbeddedResource Include="Resources\Icons\Ribbon\Annotation\icon_DimPrefixSuffix.png" LogicalName="RevoCAD.Resources.icon_DimPrefixSuffix.png" />
+		<EmbeddedResource Include="Resources\Icons\Ribbon\Annotation\icon_DimTable.png" LogicalName="RevoCAD.Resources.icon_DimTable.png" />
 	</ItemGroup>
 
 	<ItemGroup Condition="'$(TargetFramework)' == 'net48' And '$(AcadVersion)' == ''">
@@ -79,6 +81,11 @@
 		<ItemGroup>
 			<_RevoClassedXaml Include="Features\About\UI\AboutWindow.xaml" />
 			<_RevoClassedXaml Include="Features\Settings\UI\SettingsWindow.xaml" />
+			<_RevoClassedXaml Include="Features\Annotation\DimPrefixSuffix\UI\DimPrefixSuffixWindow.xaml" />
+			<_RevoClassedXaml Include="Features\Annotation\DimPrefixSuffix\UI\DimPrefixSuffixAboutWindow.xaml" />
+			<_RevoClassedXaml Include="Features\Annotation\DimTable\UI\DimTableWindow.xaml" />
+			<_RevoClassedXaml Include="Features\Annotation\DimTable\UI\DimTableAboutWindow.xaml" />
+			<_RevoClassedXaml Include="Features\Annotation\DimTable\UI\RevitLookupCsvWindow.xaml" />
 			<_RevoClassedXaml Include="Shared\UI\Dialogs\RevoDialogWindow.xaml" />
 			<_RevoExpectedWpfCode Include="@(_RevoClassedXaml->'$(IntermediateOutputPath)%(RelativeDir)%(Filename).g.cs')" />
 			<_RevoMissingWpfCode Include="@(_RevoExpectedWpfCode)" Condition="!Exists('%(_RevoExpectedWpfCode.Identity)')" />

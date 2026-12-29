@@ -14,6 +14,8 @@ using AcadApp = Autodesk.AutoCAD.ApplicationServices.Application;
 [assembly: ExtensionApplication(typeof(RevoCAD.App.App))]
 [assembly: CommandClass(typeof(BrandCommand))]
 [assembly: CommandClass(typeof(SettingsCommand))]
+[assembly: CommandClass(typeof(DimPrefixSuffixCommand))]
+[assembly: CommandClass(typeof(DimTableCommand))]
 
 namespace RevoCAD.App
 {
@@ -89,6 +91,25 @@ namespace RevoCAD.App
                 tooltip: "Choose the appearance of RevoCAD windows (Follow AutoCAD, Light, or Dark).",
                 resourceName: "RevoCAD.Resources.icon_Settings.png"));
             tab.Panels.Add(settingsPanel);
+
+            // ============================================================
+            // ANNOTATION PANEL
+            // ============================================================
+            var annotationSource = new RibbonPanelSource { Title = "Annotation" };
+            var annotationPanel = new RibbonPanel { Source = annotationSource };
+            annotationSource.Items.Add(CreatePushButton(
+                id: "cmdRevoCadDimPrefixSuffix",
+                text: "Dim\nPrefix/Suffix",
+                commandName: "REVODIMTEXT",
+                tooltip: "Add sequential or fixed prefixes and suffixes to dimensions without changing measured values.",
+                resourceName: "RevoCAD.Resources.icon_DimPrefixSuffix.png"));
+            annotationSource.Items.Add(CreatePushButton(
+                id: "cmdRevoCadDimTable",
+                text: "Dim\nTable",
+                commandName: "REVODIMTABLE",
+                tooltip: "Generate an AutoCAD dimension data table with bold headers from selected dimensions.",
+                resourceName: "RevoCAD.Resources.icon_DimTable.png"));
+            tab.Panels.Add(annotationPanel);
         }
 
         private static RibbonButton CreatePushButton(

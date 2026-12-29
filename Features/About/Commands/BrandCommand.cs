@@ -19,7 +19,7 @@ namespace RevoCAD.Commands
 
                 var aboutInfo = new AboutInfo
                 {
-                    PluginVersion = "V1.0.0",
+                    PluginVersion = "V1.0.1",
                     Author = "José Luis J. S.",
                     AutoCadVersion = displayVersion,
                     Compatibility = "Autodesk AutoCAD 2021 - 2027",

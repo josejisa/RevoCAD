@@ -1,4 +1,4 @@
-# REVOCAD — PROMPT MAESTRO DE DESARROLLO (V1.0.0)
+# REVOCAD — PROMPT MAESTRO DE DESARROLLO (V1.0.1)
 
 ## 1. CONTEXTO DEL PROYECTO Y FUENTE DE VERDAD
 
@@ -25,6 +25,7 @@ Antes de proponer cambios o escribir código:
 
 RevoCAD es un proyecto modular registrado mediante `PackageContents.xml` → `App/Startup/App.cs`:
 - **About** (`Features/About/`) — comando `REVOABOUT`
+- **Annotation** (`Features/Annotation/`) — comandos `REVODIMTEXT` (`Dim Prefix/Suffix`) y `REVODIMTABLE` (`Dim Table` + exportador Revit Lookup CSV)
 - **Settings** (`Features/Settings/`) — comando `REVOSETTINGS`
 - **Capa compartida UI** (`Shared/UI/Theming/`, `Shared/UI/Dialogs/`)
 - **Recursos y estilos** (`Resources/Styles/`, `Resources/Icons/`, `Resources/Branding/`)
