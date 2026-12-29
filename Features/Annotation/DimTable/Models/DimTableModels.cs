@@ -16,6 +16,7 @@ namespace RevoCAD.Models
         public string Name { get; set; }
         public string TypeFace { get; set; }
         public double TextSize { get; set; }
+        public bool IsAnnotative { get; set; }
         public bool SupportsBoldMText { get; set; }
 
         public override string ToString() => Name ?? string.Empty;

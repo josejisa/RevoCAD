@@ -36,6 +36,7 @@ namespace RevoCAD.Services
 
                     string typeFace = tsr.Font.TypeFace ?? string.Empty;
                     double size = tsr.TextSize > 0.0 ? tsr.TextSize : (db.Dimtxt > 0.0 ? db.Dimtxt : 0.125);
+                    bool isAnnotative = tsr.Annotative == AnnotativeStates.True;
 
                     result.Add(new DwgTextStyleOption
                     {
@@ -43,6 +44,7 @@ namespace RevoCAD.Services
                         Name = tsr.Name,
                         TypeFace = typeFace,
                         TextSize = size,
+                        IsAnnotative = isAnnotative,
                         SupportsBoldMText = !string.IsNullOrWhiteSpace(typeFace)
                     });
                 }
@@ -531,14 +533,17 @@ namespace RevoCAD.Services
             Database db = doc.Database;
             ObjectId createdId;
 
+            int colCount = 2 + (options.ShowUnitColumn ? 1 : 0) + (options.ShowTypeColumn ? 1 : 0);
+            int rowCount = 2 + rows.Count;
+
             using (doc.LockDocument())
             using (Transaction tr = doc.TransactionManager.StartTransaction())
             {
                 var table = new Table();
                 table.SetDatabaseDefaults(db);
                 table.TableStyle = db.Tablestyle;
+                table.SetSize(rowCount, colCount);
                 table.Position = insertionPoint;
-                table.FlowDirection = FlowDirection.TopToBottom;
 
                 var space = (BlockTableRecord)tr.GetObject(db.CurrentSpaceId, OpenMode.ForWrite);
                 createdId = space.AppendEntity(table);
@@ -620,8 +625,9 @@ namespace RevoCAD.Services
         {
             DwgTextStyleOption style = options.TextStyle;
             double th = style != null && style.TextSize > 0.001 ? style.TextSize : (db.Dimtxt > 0.001 ? db.Dimtxt : 0.125);
-            ObjectId styleId = style != null && !style.StyleId.IsNull ? style.StyleId : db.Textstyle;
+            ObjectId styleId = style != null && !style.StyleId.IsNull && !style.IsAnnotative ? style.StyleId : ObjectId.Null;
             bool useBoldMText = style != null && style.SupportsBoldMText;
+            bool useRegularMText = useBoldMText && style.IsAnnotative;
             string typeFace = style?.TypeFace ?? string.Empty;
 
             var headers = new List<string>
@@ -637,7 +643,9 @@ namespace RevoCAD.Services
             int colCount = headers.Count;
             int rowCount = 2 + rows.Count;
 
-            table.SetSize(rowCount, colCount);
+            if (table.Rows.Count != rowCount || table.Columns.Count != colCount)
+                table.SetSize(rowCount, colCount);
+
             if (colCount > 1)
             {
                 try
@@ -653,11 +661,11 @@ namespace RevoCAD.Services
             // Title Row (Row 0) - Bold
             table.Rows[0].Height = th * 2.3;
             string titleText = string.IsNullOrWhiteSpace(options.TableTitle) ? "DIMENSION DATA" : options.TableTitle;
-            Cell titleCell = table.Cells[0, 0];
-            titleCell.TextStyleId = styleId;
-            titleCell.Alignment = CellAlignment.MiddleCenter;
-            titleCell.TextHeight = th * 1.15;
-            titleCell.TextString = useBoldMText ? FormatBoldMText(typeFace, titleText) : titleText;
+            SetCellValueAndFormat(
+                table.Cells[0, 0],
+                useBoldMText ? FormatMText(typeFace, bold: true, titleText) : titleText,
+                th * 1.15,
+                styleId);
 
             // Header Row (Row 1) - Bold
             table.Rows[1].Height = th * 2.0;
@@ -665,11 +673,11 @@ namespace RevoCAD.Services
             for (int c = 0; c < colCount; c++)
             {
                 maxChars[c] = Math.Max(4, headers[c].Length);
-                Cell headerCell = table.Cells[1, c];
-                headerCell.TextStyleId = styleId;
-                headerCell.Alignment = CellAlignment.MiddleCenter;
-                headerCell.TextHeight = th;
-                headerCell.TextString = useBoldMText ? FormatBoldMText(typeFace, headers[c]) : headers[c];
+                SetCellValueAndFormat(
+                    table.Cells[1, c],
+                    useBoldMText ? FormatMText(typeFace, bold: true, headers[c]) : headers[c],
+                    th,
+                    styleId);
             }
 
             // Data Rows (Row 2+)
@@ -695,11 +703,11 @@ namespace RevoCAD.Services
                     if (cellVal.Length > maxChars[c])
                         maxChars[c] = cellVal.Length;
 
-                    Cell dataCell = table.Cells[tableRow, c];
-                    dataCell.TextStyleId = styleId;
-                    dataCell.Alignment = CellAlignment.MiddleCenter;
-                    dataCell.TextHeight = th;
-                    dataCell.TextString = cellVal;
+                    SetCellValueAndFormat(
+                        table.Cells[tableRow, c],
+                        useRegularMText ? FormatMText(typeFace, bold: false, cellVal) : cellVal,
+                        th,
+                        styleId);
                 }
             }
 
@@ -710,13 +718,33 @@ namespace RevoCAD.Services
             }
         }
 
-        private static string FormatBoldMText(string typeFace, string text)
+        private static void SetCellValueAndFormat(Cell cell, string text, double textHeight, ObjectId nonAnnotativeStyleId)
+        {
+            cell.TextString = text ?? string.Empty;
+            cell.Alignment = CellAlignment.MiddleCenter;
+            cell.TextHeight = textHeight;
+
+            if (!nonAnnotativeStyleId.IsNull)
+            {
+                try
+                {
+                    cell.TextStyleId = nonAnnotativeStyleId;
+                }
+                catch (Autodesk.AutoCAD.Runtime.Exception)
+                {
+                    // Keep table's default TextStyle if AutoCAD rejects a per-cell style override.
+                }
+            }
+        }
+
+        private static string FormatMText(string typeFace, bool bold, string text)
         {
             string safe = (text ?? string.Empty)
                 .Replace("\\", "\\\\")
                 .Replace("{", "\\{")
                 .Replace("}", "\\}");
-            return $"{{\\f{typeFace}|b1|i0|c0|p0;{safe}}}";
+            int b = bold ? 1 : 0;
+            return $"{{\\f{typeFace}|b{b}|i0|c0|p0;{safe}}}";
         }
 
         private static string StripMText(string raw)
