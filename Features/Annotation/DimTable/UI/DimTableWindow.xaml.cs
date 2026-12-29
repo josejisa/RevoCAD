@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -21,6 +20,8 @@ namespace RevoCAD.UI
         private readonly Document document;
         private readonly ObservableCollection<DimTableRowItem> rows = new ObservableCollection<DimTableRowItem>();
         private readonly int initialIgnoredCount;
+        private ObjectId targetTableId = ObjectId.Null;
+        private List<DimTableRowItem> existingTableRows = new List<DimTableRowItem>();
         private bool initializing = true;
 
         public DimTableWindow(Document doc, IList<DimTableRowItem> initialRows, int ignoredNonDimensions)
@@ -37,23 +38,27 @@ namespace RevoCAD.UI
             if (!string.IsNullOrWhiteSpace(rawName))
                 ActiveDrawingTextBlock.ToolTip = rawName;
 
-            List<string> fonts = DimTableService.GetAvailableFonts();
-            FontComboBox.ItemsSource = fonts;
-            FontComboBox.SelectedItem = fonts.Contains("Arial") ? "Arial" : fonts[0];
-
-            double defaultHeight = DimTableService.GetDefaultTextHeight(doc);
-            TextHeightBox.Text = defaultHeight.ToString("0.####", CultureInfo.InvariantCulture);
+            List<DwgTextStyleOption> styles = DimTableService.GetDrawingTextStyles(doc);
+            TextStyleComboBox.ItemsSource = styles;
+            if (styles.Count > 0)
+            {
+                DwgTextStyleOption current = styles.Find(s => doc != null && s.StyleId == doc.Database.Textstyle);
+                TextStyleComboBox.SelectedItem = current ?? styles[0];
+            }
 
             if (initialRows != null)
             {
                 foreach (DimTableRowItem row in initialRows)
                     rows.Add(row);
+                DimTableService.SortRowsByVariable(rows);
             }
 
             TablePreviewGrid.ItemsSource = rows;
             initializing = false;
             SyncColumnsAndSummary();
         }
+
+        private bool IsUpdateMode => !targetTableId.IsNull;
 
         private void ColumnConfig_Changed(object sender, EventArgs e)
         {
@@ -67,6 +72,22 @@ namespace RevoCAD.UI
             string mode = GetUnitMode();
             foreach (DimTableRowItem row in rows)
                 row.Unit = DimTableService.ResolveUnit(mode, row.AutoUnit, row.IsAngular);
+        }
+
+        private void UnselectedBehaviorCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (initializing || !IsUpdateMode) return;
+            UnselectedTableRowsBehavior behavior = GetUnselectedBehavior();
+            foreach (DimTableRowItem row in rows)
+            {
+                if (row.IsFromExistingTable && !row.IsMatchedInSelection)
+                {
+                    row.SyncStatus = behavior == UnselectedTableRowsBehavior.RemoveUnselected
+                        ? "Will Remove"
+                        : "Unselected (Skipped)";
+                }
+            }
+            SyncColumnsAndSummary();
         }
 
         private void SyncColumnsAndSummary()
@@ -95,6 +116,15 @@ namespace RevoCAD.UI
             for (int i = 0; i < rows.Count; i++)
                 rows[i].Order = i + 1;
 
+            if (UpdateModeBanner != null)
+                UpdateModeBanner.Visibility = IsUpdateMode ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+
+            if (InsertTableButton != null)
+            {
+                InsertTableButton.Content = IsUpdateMode ? "Apply Update" : "Insert Table";
+                InsertTableButton.IsEnabled = rows.Count > 0;
+            }
+
             if (initialIgnoredCount > 0)
             {
                 WarningBanner.Visibility = WpfVisibility.Visible;
@@ -108,10 +138,7 @@ namespace RevoCAD.UI
 
             RowCountText.Text = rows.Count == 0
                 ? "RevoCAD · No dimensions selected"
-                : $"RevoCAD · {rows.Count} dimension(s) ready";
-
-            if (InsertTableButton != null)
-                InsertTableButton.IsEnabled = rows.Count > 0;
+                : $"RevoCAD · {rows.Count} row(s)";
         }
 
         private void PickOrderButton_Click(object sender, RoutedEventArgs e)
@@ -129,25 +156,105 @@ namespace RevoCAD.UI
             if (document == null) return;
             var existingIds = new List<ObjectId>();
             foreach (DimTableRowItem row in rows)
-                existingIds.Add(row.DimensionId);
+            {
+                if (!row.DimensionId.IsNull)
+                    existingIds.Add(row.DimensionId);
+            }
 
             Hide();
             try
             {
-                List<ObjectId> updatedIds = pickInOrder
-                    ? DimSelectionService.PickDimensionsInOrder(document, existingIds)
-                    : DimSelectionService.SelectDimensionsMultiple(document, existingIds);
+                List<ObjectId> updatedIds = DimTableService.PickDimensionsWithSpaceSupport(document, existingIds, pickInOrder);
+                List<DimTableRowItem> loaded = DimTableService.LoadTableRows(document, updatedIds, GetUnitMode());
 
-                List<DimTableRowItem> reloaded = DimTableService.LoadTableRows(document, updatedIds, GetUnitMode());
-                rows.Clear();
-                foreach (DimTableRowItem item in reloaded)
-                    rows.Add(item);
+                if (IsUpdateMode)
+                {
+                    ApplyReconciliation(loaded);
+                }
+                else
+                {
+                    rows.Clear();
+                    foreach (DimTableRowItem item in loaded)
+                        rows.Add(item);
+                    DimTableService.SortRowsByVariable(rows);
+                }
             }
             finally
             {
                 Show();
                 Activate();
                 SyncColumnsAndSummary();
+            }
+        }
+
+        private void LoadUpdateTableButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (document == null) return;
+
+            Hide();
+            try
+            {
+                ObjectId selectedTable = DimTableService.PromptExistingTable(document);
+                if (selectedTable.IsNull)
+                    return;
+
+                List<DimTableRowItem> existing = DimTableService.ReadExistingTableRows(document, selectedTable, out DimTableOptions detected);
+
+                // Prompt user to pick dimensions to reconcile against the table
+                List<ObjectId> pickedIds = DimTableService.PickDimensionsWithSpaceSupport(document, null, pickInOrder: false);
+                List<DimTableRowItem> selectedDimRows = DimTableService.LoadTableRows(document, pickedIds, GetUnitMode());
+
+                targetTableId = selectedTable;
+                existingTableRows = existing;
+
+                initializing = true;
+                if (!string.IsNullOrWhiteSpace(detected.TableTitle)) TableTitleBox.Text = detected.TableTitle;
+                if (!string.IsNullOrWhiteSpace(detected.VariableHeader)) VariableHeaderBox.Text = detected.VariableHeader;
+                if (!string.IsNullOrWhiteSpace(detected.ValueHeader)) ValueHeaderBox.Text = detected.ValueHeader;
+                ShowUnitCheckBox.IsChecked = detected.ShowUnitColumn;
+                ShowTypeCheckBox.IsChecked = detected.ShowTypeColumn;
+                if (detected.ShowUnitColumn && !string.IsNullOrWhiteSpace(detected.UnitHeader)) UnitHeaderBox.Text = detected.UnitHeader;
+                if (detected.ShowTypeColumn && !string.IsNullOrWhiteSpace(detected.TypeHeader)) TypeHeaderBox.Text = detected.TypeHeader;
+                initializing = false;
+
+                ApplyReconciliation(selectedDimRows);
+            }
+            finally
+            {
+                Show();
+                Activate();
+                SyncColumnsAndSummary();
+            }
+        }
+
+        private void ApplyReconciliation(IList<DimTableRowItem> selectedDimRows)
+        {
+            UnselectedTableRowsBehavior behavior = GetUnselectedBehavior();
+            List<DimTableRowItem> merged = DimTableService.ReconcileTableRows(
+                existingTableRows,
+                selectedDimRows,
+                behavior,
+                out int unselectedCount);
+
+            rows.Clear();
+            foreach (DimTableRowItem item in merged)
+                rows.Add(item);
+
+            UpdateModeSummaryText.Text = $"Update Mode · {existingTableRows.Count} existing · {unselectedCount} unselected";
+
+            if (unselectedCount > 0)
+            {
+                var ask = new RevoDialogWindow(
+                    "Unselected Table Rows",
+                    $"{unselectedCount} existing row(s) in the table were not selected.\n\nKeep & Skip them (preserve existing values) or Remove them from the table?",
+                    RevoDialogType.Question,
+                    "Keep & Skip",
+                    "Remove Unselected")
+                {
+                    Owner = this
+                };
+                bool? keep = ask.ShowDialog();
+                UnselectedBehaviorCombo.SelectedIndex = keep == true ? 0 : 1;
             }
         }
 
@@ -182,6 +289,8 @@ namespace RevoCAD.UI
         private void ClearAllButton_Click(object sender, RoutedEventArgs e)
         {
             rows.Clear();
+            targetTableId = ObjectId.Null;
+            existingTableRows.Clear();
             SyncColumnsAndSummary();
         }
 
@@ -190,12 +299,6 @@ namespace RevoCAD.UI
             if (rows.Count == 0)
             {
                 ShowDialogMessage("Dim Table", "Please select at least one dimension first.", RevoDialogType.Warning);
-                return;
-            }
-
-            if (!double.TryParse(TextHeightBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double textHeight) || textHeight <= 0.0)
-            {
-                ShowDialogMessage("Dim Table", "Please enter a valid positive Text Height (e.g. 0.18 or 2.5).", RevoDialogType.Warning);
                 return;
             }
 
@@ -208,15 +311,30 @@ namespace RevoCAD.UI
                 TypeHeader = TypeHeaderBox.Text?.Trim(),
                 ShowUnitColumn = ShowUnitCheckBox.IsChecked == true,
                 ShowTypeColumn = ShowTypeCheckBox.IsChecked == true,
-                FontFamilyName = Convert.ToString(FontComboBox.SelectedItem),
-                TextHeight = textHeight,
+                TextStyle = TextStyleComboBox.SelectedItem as DwgTextStyleOption,
                 UnitMode = GetUnitMode()
             };
+
+            if (IsUpdateMode)
+            {
+                try
+                {
+                    UnselectedTableRowsBehavior behavior = GetUnselectedBehavior();
+                    DimTableService.UpdateDimensionTable(document, targetTableId, rows, options, behavior);
+                    ShowDialogMessage("Dim Table", "Dimension table updated successfully.", RevoDialogType.Success);
+                    Close();
+                }
+                catch (System.Exception ex)
+                {
+                    ShowDialogMessage("Dim Table", "Unable to update dimension table.\n\n" + ex.Message, RevoDialogType.Error);
+                }
+                return;
+            }
 
             Hide();
             try
             {
-                if (!DimTableService.PromptInsertionPoint(document, out Point3d insertionPoint))
+                if (!DimTableService.PromptInsertionPointWithJig(document, rows, options, out Point3d insertionPoint))
                 {
                     Show();
                     Activate();
@@ -241,6 +359,15 @@ namespace RevoCAD.UI
         {
             var item = UnitModeCombo?.SelectedItem as ComboBoxItem;
             return Convert.ToString(item?.Tag) ?? "Auto";
+        }
+
+        private UnselectedTableRowsBehavior GetUnselectedBehavior()
+        {
+            var item = UnselectedBehaviorCombo?.SelectedItem as ComboBoxItem;
+            string tag = Convert.ToString(item?.Tag);
+            return string.Equals(tag, "RemoveUnselected", StringComparison.Ordinal)
+                ? UnselectedTableRowsBehavior.RemoveUnselected
+                : UnselectedTableRowsBehavior.KeepAndSkip;
         }
 
         private void ShowDialogMessage(string title, string message, RevoDialogType type)

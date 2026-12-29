@@ -5,10 +5,10 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="RevoCAD - Dim Table"
-        Width="940"
-        Height="730"
-        MinWidth="820"
-        MinHeight="620"
+        Width="960"
+        Height="750"
+        MinWidth="840"
+        MinHeight="640"
         WindowStyle="None"
         AllowsTransparency="True"
         ResizeMode="CanResizeWithGrip"
@@ -285,7 +285,7 @@
                 <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_D8D8D8}"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="CornerRadius" Value="8"/>
-                <Setter Property="Padding" Value="14,12"/>
+                <Setter Property="Padding" Value="14,10"/>
             </Style>
 
             <Style x:Key="PrimaryApplyButtonStyle" TargetType="Button">
@@ -353,11 +353,11 @@
                         Background="{DynamicResource RevoTheme_Surface_FFFFFF}"
                         CornerRadius="11,11,0,0"
                         MouseLeftButtonDown="Header_MouseLeftButtonDown">
-                    <Grid Height="110">
+                    <Grid Height="106">
                         <Image x:Name="LogoImage"
                                Width="190"
-                               Height="82"
-                               Margin="22,14,0,14"
+                               Height="80"
+                               Margin="22,13,0,13"
                                HorizontalAlignment="Left"
                                VerticalAlignment="Center"
                                RenderOptions.BitmapScalingMode="HighQuality"
@@ -410,8 +410,10 @@
                 <Border Grid.Row="1" Background="{DynamicResource RevoTheme_Surface_D8D8D8}"/>
 
                 <!-- BODY -->
-                <Grid Grid.Row="2" Margin="18,12,18,14">
+                <Grid Grid.Row="2" Margin="18,12,18,12">
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
@@ -458,144 +460,122 @@
                         </Grid>
                     </Border>
 
-                    <!-- SETTINGS & COLUMNS CARDS -->
-                    <Grid Grid.Row="1">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="12"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
+                    <!-- ROW 1: TABLE SETTINGS (HORIZONTAL · 3 COLUMNS) -->
+                    <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="Table Settings"
+                                       FontSize="{DynamicResource RevoTypography_Size_Section}"
+                                       FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                       Foreground="{DynamicResource RevoTheme_Text_333333}"
+                                       Margin="0,0,0,8"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.2*"/>
+                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="1.1*"/>
+                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="0.9*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
 
-                        <!-- TABLE SETTINGS CARD -->
-                        <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}">
-                            <StackPanel>
-                                <TextBlock Text="Table Settings"
-                                           FontSize="{DynamicResource RevoTypography_Size_Section}"
-                                           FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
-                                           Foreground="{DynamicResource RevoTheme_Text_333333}"
-                                           Margin="0,0,0,10"/>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Table Title (Bold)"
+                                           FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                           Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,4"/>
+                                <TextBlock Grid.Row="0" Grid.Column="2" Text="Font (Drawing Text Style · Headers Bold)"
+                                           FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                           Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,4"/>
+                                <TextBlock Grid.Row="0" Grid.Column="4" Text="Unit"
+                                           FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                           Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,4"/>
 
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="10"/>
-                                        <ColumnDefinition Width="160"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
+                                <TextBox x:Name="TableTitleBox" Grid.Row="1" Grid.Column="0"
+                                         Height="28" Style="{StaticResource RevoInputTextBoxStyle}"
+                                         Text="DIMENSION DATA"/>
+                                <ComboBox x:Name="TextStyleComboBox" Grid.Row="1" Grid.Column="2"
+                                          Height="28" Style="{StaticResource MinimalComboBoxStyle}"
+                                          ToolTip="Select a Text Style already loaded in the AutoCAD drawing. Title and headers are automatically Bold."/>
+                                <ComboBox x:Name="UnitModeCombo" Grid.Row="1" Grid.Column="4"
+                                          Height="28" Style="{StaticResource MinimalComboBoxStyle}"
+                                          SelectionChanged="UnitModeCombo_SelectionChanged"
+                                          ToolTip="Auto uses the drawing's INSUNITS (or Degrees for angular dimensions).">
+                                    <ComboBoxItem Content="Auto (from Drawing)" Tag="Auto" IsSelected="True"/>
+                                    <ComboBoxItem Content="Inches" Tag="Inches"/>
+                                    <ComboBoxItem Content="mm" Tag="mm"/>
+                                    <ComboBoxItem Content="cm" Tag="cm"/>
+                                    <ComboBoxItem Content="m" Tag="m"/>
+                                    <ComboBoxItem Content="Feet" Tag="Feet"/>
+                                </ComboBox>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
 
-                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Table Title (Bold)"
-                                               FontSize="{DynamicResource RevoTypography_Size_Support}"
-                                               Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,4"/>
-                                    <TextBlock Grid.Row="0" Grid.Column="2" Text="Font (Headers always Bold)"
-                                               FontSize="{DynamicResource RevoTypography_Size_Support}"
-                                               Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,4"/>
+                    <!-- ROW 2: COLUMNS (HORIZONTAL · 4 COLUMNS) -->
+                    <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}">
+                        <StackPanel>
+                            <TextBlock Text="Columns (Editable Headers · Bold)"
+                                       FontSize="{DynamicResource RevoTypography_Size_Section}"
+                                       FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                       Foreground="{DynamicResource RevoTheme_Text_333333}"
+                                       Margin="0,0,0,8"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
 
-                                    <TextBox x:Name="TableTitleBox" Grid.Row="1" Grid.Column="0"
-                                             Height="28" Style="{StaticResource RevoInputTextBoxStyle}"
-                                             Text="DIMENSION DATA"/>
-                                    <ComboBox x:Name="FontComboBox" Grid.Row="1" Grid.Column="2"
-                                              Height="28" Style="{StaticResource MinimalComboBoxStyle}"
-                                              ToolTip="TrueType font used for the table. Title and headers are automatically Bold without creating a new TextStyle."/>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Column 1"
+                                           FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                           Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,4"/>
+                                <TextBlock Grid.Row="0" Grid.Column="2" Text="Column 2"
+                                           FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                           Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,4"/>
+                                <CheckBox x:Name="ShowUnitCheckBox" Grid.Row="0" Grid.Column="4"
+                                          IsChecked="True" Content="Column 3 (Unit)"
+                                          Margin="0,0,0,4"
+                                          Checked="ColumnConfig_Changed" Unchecked="ColumnConfig_Changed"
+                                          Foreground="{DynamicResource RevoTheme_Text_666666}"/>
+                                <CheckBox x:Name="ShowTypeCheckBox" Grid.Row="0" Grid.Column="6"
+                                          IsChecked="True" Content="Column 4 (Type)"
+                                          Margin="0,0,0,4"
+                                          Checked="ColumnConfig_Changed" Unchecked="ColumnConfig_Changed"
+                                          Foreground="{DynamicResource RevoTheme_Text_666666}"/>
 
-                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Unit"
-                                               FontSize="{DynamicResource RevoTypography_Size_Support}"
-                                               Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,4"/>
-                                    <TextBlock Grid.Row="3" Grid.Column="2" Text="Text Height"
-                                               FontSize="{DynamicResource RevoTypography_Size_Support}"
-                                               Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,4"/>
+                                <TextBox x:Name="VariableHeaderBox" Grid.Row="1" Grid.Column="0"
+                                         Height="28" Style="{StaticResource RevoInputTextBoxStyle}"
+                                         Text="VARIABLE" TextChanged="ColumnConfig_Changed"/>
+                                <TextBox x:Name="ValueHeaderBox" Grid.Row="1" Grid.Column="2"
+                                         Height="28" Style="{StaticResource RevoInputTextBoxStyle}"
+                                         Text="VALUE" TextChanged="ColumnConfig_Changed"/>
+                                <TextBox x:Name="UnitHeaderBox" Grid.Row="1" Grid.Column="4"
+                                         Height="28" Style="{StaticResource RevoInputTextBoxStyle}"
+                                         Text="UNIT" TextChanged="ColumnConfig_Changed"/>
+                                <TextBox x:Name="TypeHeaderBox" Grid.Row="1" Grid.Column="6"
+                                         Height="28" Style="{StaticResource RevoInputTextBoxStyle}"
+                                         Text="TYPE" TextChanged="ColumnConfig_Changed"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
 
-                                    <ComboBox x:Name="UnitModeCombo" Grid.Row="4" Grid.Column="0"
-                                              Height="28" Style="{StaticResource MinimalComboBoxStyle}"
-                                              SelectionChanged="UnitModeCombo_SelectionChanged"
-                                              ToolTip="Auto uses the drawing's INSUNITS (or Degrees for angular dimensions).">
-                                        <ComboBoxItem Content="Auto (from Drawing)" Tag="Auto" IsSelected="True"/>
-                                        <ComboBoxItem Content="Inches" Tag="Inches"/>
-                                        <ComboBoxItem Content="mm" Tag="mm"/>
-                                        <ComboBoxItem Content="cm" Tag="cm"/>
-                                        <ComboBoxItem Content="m" Tag="m"/>
-                                        <ComboBoxItem Content="Feet" Tag="Feet"/>
-                                    </ComboBox>
-                                    <TextBox x:Name="TextHeightBox" Grid.Row="4" Grid.Column="2"
-                                             Height="28" Style="{StaticResource RevoInputTextBoxStyle}"
-                                             Text="0.18"
-                                             ToolTip="Text height in drawing units."/>
-                                </Grid>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- COLUMNS CARD -->
-                        <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}">
-                            <StackPanel>
-                                <TextBlock Text="Columns (Editable Headers · Bold)"
-                                           FontSize="{DynamicResource RevoTypography_Size_Section}"
-                                           FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
-                                           Foreground="{DynamicResource RevoTheme_Text_333333}"
-                                           Margin="0,0,0,10"/>
-
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="10"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
-
-                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Column 1"
-                                               FontSize="{DynamicResource RevoTypography_Size_Support}"
-                                               Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,4"/>
-                                    <TextBlock Grid.Row="0" Grid.Column="2" Text="Column 2"
-                                               FontSize="{DynamicResource RevoTypography_Size_Support}"
-                                               Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,4"/>
-
-                                    <TextBox x:Name="VariableHeaderBox" Grid.Row="1" Grid.Column="0"
-                                             Height="28" Style="{StaticResource RevoInputTextBoxStyle}"
-                                             Text="VARIABLE" TextChanged="ColumnConfig_Changed"/>
-                                    <TextBox x:Name="ValueHeaderBox" Grid.Row="1" Grid.Column="2"
-                                             Height="28" Style="{StaticResource RevoInputTextBoxStyle}"
-                                             Text="VALUE" TextChanged="ColumnConfig_Changed"/>
-
-                                    <CheckBox x:Name="ShowUnitCheckBox" Grid.Row="3" Grid.Column="0"
-                                              IsChecked="True" Content="Column 3 (Unit)"
-                                              Margin="0,0,0,4"
-                                              Checked="ColumnConfig_Changed" Unchecked="ColumnConfig_Changed"
-                                              Foreground="{DynamicResource RevoTheme_Text_666666}"/>
-                                    <CheckBox x:Name="ShowTypeCheckBox" Grid.Row="3" Grid.Column="2"
-                                              IsChecked="True" Content="Column 4 (Type)"
-                                              Margin="0,0,0,4"
-                                              Checked="ColumnConfig_Changed" Unchecked="ColumnConfig_Changed"
-                                              Foreground="{DynamicResource RevoTheme_Text_666666}"/>
-
-                                    <TextBox x:Name="UnitHeaderBox" Grid.Row="4" Grid.Column="0"
-                                             Height="28" Style="{StaticResource RevoInputTextBoxStyle}"
-                                             Text="UNIT" TextChanged="ColumnConfig_Changed"/>
-                                    <TextBox x:Name="TypeHeaderBox" Grid.Row="4" Grid.Column="2"
-                                             Height="28" Style="{StaticResource RevoInputTextBoxStyle}"
-                                             Text="TYPE" TextChanged="ColumnConfig_Changed"/>
-                                </Grid>
-                            </StackPanel>
-                        </Border>
-                    </Grid>
-
-                    <!-- SELECTION TOOLBAR -->
-                    <Grid Grid.Row="2" Margin="0,12,0,8">
+                    <!-- ROW 3: SELECTION & UPDATE TOOLBAR -->
+                    <Grid Grid.Row="3" Margin="0,10,0,8">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                             <Button x:Name="PickOrderButton"
                                     Height="28" Padding="11,0" Margin="0,0,6,0"
                                     Style="{StaticResource RevoSecondaryButtonStyle}"
                                     Click="PickOrderButton_Click"
-                                    ToolTip="Pick dimensions 1-by-1 in AutoCAD to guarantee exact row order.">
+                                    ToolTip="Pick dimensions 1-by-1 (supports switching between Layout and Viewports with [SwitchSpace]).">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <Path Width="13" Height="13" Margin="0,0,6,0" Stretch="Uniform"
                                           Stroke="{DynamicResource RevoTheme_Text_2F80ED}" StrokeThickness="1.6"
@@ -609,13 +589,27 @@
                                     Height="28" Padding="11,0" Margin="0,0,6,0"
                                     Style="{StaticResource RevoSecondaryButtonStyle}"
                                     Click="SelectMultiButton_Click"
-                                    ToolTip="Select multiple dimensions using window or crossing selection (auto-sorted left-to-right, bottom-to-top).">
+                                    ToolTip="Select multiple dimensions using window or crossing selection.">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <Path Width="13" Height="13" Margin="0,0,6,0" Stretch="Uniform"
                                           Stroke="{DynamicResource RevoTheme_Text_2F80ED}" StrokeThickness="1.6"
                                           StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                           Data="M 2,2 L 10,2 L 10,10 L 2,10 Z M 5,6 L 6.5,7.5 L 9,4.5"/>
                                     <TextBlock Text="Select Multiple" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+
+                            <Button x:Name="LoadUpdateTableButton"
+                                    Height="28" Padding="11,0" Margin="0,0,6,0"
+                                    Style="{StaticResource RevoSecondaryButtonStyle}"
+                                    Click="LoadUpdateTableButton_Click"
+                                    ToolTip="Select an existing AutoCAD Table and dimensions to update or reconcile changes.">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Width="13" Height="13" Margin="0,0,6,0" Stretch="Uniform"
+                                          Stroke="{DynamicResource RevoTheme_Text_2F80ED}" StrokeThickness="1.6"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                          Data="M 11,4 A 5,5 0 1,0 11.5,7.5 M 11,1.5 L 11,4.5 L 8,4.5"/>
+                                    <TextBlock Text="Update Table" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
 
@@ -649,7 +643,7 @@
                                     Height="28" Padding="11,0" Margin="0,0,6,0"
                                     Style="{StaticResource RevoSecondaryButtonStyle}"
                                     Click="RemoveButton_Click"
-                                    ToolTip="Remove selected row from the table.">
+                                    ToolTip="Remove selected row from the list.">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <Path Width="12" Height="12" Margin="0,0,6,0" Stretch="Uniform"
                                           Stroke="{DynamicResource RevoTheme_Text_444444}" StrokeThickness="1.7"
@@ -663,7 +657,7 @@
                                     Height="28" Padding="11,0"
                                     Style="{StaticResource RevoSecondaryButtonStyle}"
                                     Click="ClearAllButton_Click"
-                                    ToolTip="Clear all rows from the table.">
+                                    ToolTip="Clear all rows and exit Update Mode.">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <Path Width="12" Height="12" Margin="0,0,6,0" Stretch="Uniform"
                                           Stroke="{DynamicResource RevoTheme_Text_CD3333}" StrokeThickness="1.6"
@@ -678,11 +672,42 @@
                                    VerticalAlignment="Center"
                                    FontSize="{DynamicResource RevoTypography_Size_Support}"
                                    Foreground="{DynamicResource RevoTheme_Text_666666}"
-                                   Text="Tip: Double-click any cell below to edit before inserting."/>
+                                   Text="Auto-sorted by Variable · Double-click cells to edit"/>
                     </Grid>
 
-                    <!-- WARNING BANNER -->
-                    <Border x:Name="WarningBanner" Grid.Row="3" Margin="0,0,0,8"
+                    <!-- ROW 4: UPDATE MODE RECONCILIATION BAR -->
+                    <Border x:Name="UpdateModeBanner" Grid.Row="4" Margin="0,0,0,8"
+                            Visibility="Collapsed"
+                            Background="{DynamicResource RevoTheme_Settings_InfoSurface}"
+                            BorderBrush="{DynamicResource RevoTheme_Settings_SelectedBorder}"
+                            BorderThickness="1" CornerRadius="6" Padding="12,6">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="190"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="UpdateModeSummaryText" Grid.Column="0"
+                                       VerticalAlignment="Center"
+                                       FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                       FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                       Foreground="{DynamicResource RevoTheme_Settings_AccentText}"/>
+                            <TextBlock Grid.Column="1" Text="Unselected rows:"
+                                       VerticalAlignment="Center" Margin="12,0,8,0"
+                                       FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                       Foreground="{DynamicResource RevoTheme_Text_3F3F3F}"/>
+                            <ComboBox x:Name="UnselectedBehaviorCombo" Grid.Column="2" Height="26"
+                                      Style="{StaticResource MinimalComboBoxStyle}"
+                                      SelectionChanged="UnselectedBehaviorCombo_SelectionChanged"
+                                      ToolTip="Choose whether existing table rows not in the new selection are kept (skipped) or removed.">
+                                <ComboBoxItem Content="Keep &amp; Skip Unselected" Tag="KeepAndSkip" IsSelected="True"/>
+                                <ComboBoxItem Content="Remove Unselected" Tag="RemoveUnselected"/>
+                            </ComboBox>
+                        </Grid>
+                    </Border>
+
+                    <!-- ROW 5: WARNING BANNER -->
+                    <Border x:Name="WarningBanner" Grid.Row="5" Margin="0,0,0,8"
                             Visibility="Collapsed"
                             Background="{DynamicResource RevoTheme_Surface_FFF0CC}"
                             BorderBrush="{DynamicResource RevoTheme_Text_A36A00}"
@@ -693,8 +718,8 @@
                                    Foreground="{DynamicResource RevoTheme_Text_A36A00}"/>
                     </Border>
 
-                    <!-- EDITABLE PREVIEW DATAGRID -->
-                    <Border Grid.Row="4"
+                    <!-- ROW 6: EDITABLE PREVIEW DATAGRID -->
+                    <Border Grid.Row="6"
                             BorderBrush="{DynamicResource RevoTheme_DataGridDivider}"
                             BorderThickness="1"
                             CornerRadius="6"
@@ -723,8 +748,9 @@
                                 <DataGridTextColumn Header="#" Binding="{Binding Order}" Width="46" IsReadOnly="True"/>
                                 <DataGridTextColumn x:Name="ColVariable" Header="VARIABLE" Binding="{Binding Variable, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
                                 <DataGridTextColumn x:Name="ColValue" Header="VALUE" Binding="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
-                                <DataGridTextColumn x:Name="ColUnit" Header="UNIT" Binding="{Binding Unit, UpdateSourceTrigger=PropertyChanged}" Width="120"/>
-                                <DataGridTextColumn x:Name="ColType" Header="TYPE" Binding="{Binding Type, UpdateSourceTrigger=PropertyChanged}" Width="120"/>
+                                <DataGridTextColumn x:Name="ColUnit" Header="UNIT" Binding="{Binding Unit, UpdateSourceTrigger=PropertyChanged}" Width="110"/>
+                                <DataGridTextColumn x:Name="ColType" Header="TYPE" Binding="{Binding Type, UpdateSourceTrigger=PropertyChanged}" Width="110"/>
+                                <DataGridTextColumn x:Name="ColStatus" Header="Status" Binding="{Binding SyncStatus}" Width="145" IsReadOnly="True"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Border>
@@ -756,7 +782,7 @@
                                     Click="CloseButton_Click"/>
                             <Button x:Name="InsertTableButton"
                                     Content="Insert Table"
-                                    Width="120"
+                                    Width="130"
                                     Height="30"
                                     IsDefault="True"
                                     Style="{StaticResource PrimaryApplyButtonStyle}"

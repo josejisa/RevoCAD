@@ -1,70 +1,55 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Windows.Media;
+using System.Text.RegularExpressions;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
+using Autodesk.AutoCAD.GraphicsInterface;
 using RevoCAD.Models;
 
 namespace RevoCAD.Services
 {
     public static class DimTableService
     {
-        private static readonly string[] PreferredFonts =
+        private static readonly Regex MTextPrefixRegex = new Regex(@"^\{\\f[^;]*;(.*)\}$", RegexOptions.Compiled | RegexOptions.Singleline);
+        private static readonly Regex NaturalTokenRegex = new Regex(@"(\d+|\D+)", RegexOptions.Compiled);
+
+        public static List<DwgTextStyleOption> GetDrawingTextStyles(Document doc)
         {
-            "Arial",
-            "Calibri",
-            "Segoe UI",
-            "Tahoma",
-            "Verdana",
-            "Times New Roman",
-            "ISOCPEUR",
-            "Century Gothic",
-            "Consolas"
-        };
+            var result = new List<DwgTextStyleOption>();
+            if (doc == null) return result;
 
-        public static List<string> GetAvailableFonts()
-        {
-            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var result = new List<string>();
-
-            foreach (FontFamily ff in Fonts.SystemFontFamilies)
+            Database db = doc.Database;
+            using (Transaction tr = doc.TransactionManager.StartTransaction())
             {
-                if (!string.IsNullOrWhiteSpace(ff.Source))
-                    set.Add(ff.Source);
-            }
-
-            foreach (string preferred in PreferredFonts)
-            {
-                if (set.Contains(preferred))
+                var tst = (TextStyleTable)tr.GetObject(db.TextStyleTableId, OpenMode.ForRead);
+                foreach (ObjectId id in tst)
                 {
-                    result.Add(preferred);
-                    set.Remove(preferred);
+                    var tsr = tr.GetObject(id, OpenMode.ForRead, false) as TextStyleTableRecord;
+                    if (tsr == null || tsr.IsErased || string.IsNullOrWhiteSpace(tsr.Name))
+                        continue;
+                    if (tsr.Name.Contains("|"))
+                        continue;
+
+                    string typeFace = tsr.Font.TypeFace ?? string.Empty;
+                    double size = tsr.TextSize > 0.0 ? tsr.TextSize : (db.Dimtxt > 0.0 ? db.Dimtxt : 0.125);
+
+                    result.Add(new DwgTextStyleOption
+                    {
+                        StyleId = id,
+                        Name = tsr.Name,
+                        TypeFace = typeFace,
+                        TextSize = size,
+                        SupportsBoldMText = !string.IsNullOrWhiteSpace(typeFace)
+                    });
                 }
+                tr.Commit();
             }
 
-            var remaining = new List<string>(set);
-            remaining.Sort(StringComparer.OrdinalIgnoreCase);
-            result.AddRange(remaining);
-
-            if (result.Count == 0)
-                result.Add("Arial");
-
+            result.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
             return result;
-        }
-
-        public static double GetDefaultTextHeight(Document doc)
-        {
-            if (doc == null) return 0.18;
-            try
-            {
-                double dimtxt = doc.Database.Dimtxt;
-                if (dimtxt > 0.0) return Math.Round(dimtxt, 4);
-            }
-            catch (System.Exception) { }
-            return 0.18;
         }
 
         public static string GetDrawingUnitLabel(Database db)
@@ -90,7 +75,6 @@ namespace RevoCAD.Services
 
             using (Transaction tr = doc.TransactionManager.StartTransaction())
             {
-                int order = 1;
                 foreach (ObjectId id in ids)
                 {
                     if (id.IsNull || id.IsErased) continue;
@@ -106,7 +90,6 @@ namespace RevoCAD.Services
 
                     rows.Add(new DimTableRowItem
                     {
-                        Order = order++,
                         DimensionId = id,
                         RawMeasurement = rawVal,
                         Decimals = decimals,
@@ -115,13 +98,34 @@ namespace RevoCAD.Services
                         Variable = ExtractVariable(dim.DimensionText),
                         Value = formattedValue,
                         Unit = resolvedUnit,
-                        Type = GetFriendlyDimensionType(dim)
+                        Type = GetFriendlyDimensionType(dim),
+                        SyncStatus = "New",
+                        IsMatchedInSelection = true
                     });
                 }
                 tr.Commit();
             }
 
+            SortRowsByVariable(rows);
             return rows;
+        }
+
+        public static void SortRowsByVariable(IList<DimTableRowItem> rows)
+        {
+            if (rows == null || rows.Count <= 1)
+            {
+                if (rows != null && rows.Count == 1) rows[0].Order = 1;
+                return;
+            }
+
+            var list = new List<DimTableRowItem>(rows);
+            list.Sort((a, b) => CompareNatural(a.Variable, b.Variable));
+            rows.Clear();
+            for (int i = 0; i < list.Count; i++)
+            {
+                list[i].Order = i + 1;
+                rows.Add(list[i]);
+            }
         }
 
         public static string ResolveUnit(string unitMode, string autoUnit, bool isAngular)
@@ -146,22 +150,269 @@ namespace RevoCAD.Services
             return prefix;
         }
 
-        public static bool PromptInsertionPoint(Document doc, out Point3d point)
+        /// <summary>
+        /// Supports selecting dimensions in Paper Space OR inside Layout Viewports (switching space on demand).
+        /// </summary>
+        public static List<ObjectId> PickDimensionsWithSpaceSupport(Document doc, IEnumerable<ObjectId> existingIds, bool pickInOrder)
         {
-            point = Point3d.Origin;
-            if (doc == null) return false;
-
-            var opts = new PromptPointOptions("\nSpecify table insertion point: ")
+            var result = new List<ObjectId>();
+            var seen = new HashSet<ObjectId>();
+            if (existingIds != null)
             {
-                AllowNone = false
-            };
+                foreach (ObjectId id in existingIds)
+                {
+                    if (!id.IsNull && seen.Add(id))
+                        result.Add(id);
+                }
+            }
 
-            PromptPointResult ppr = doc.Editor.GetPoint(opts);
-            if (ppr.Status != PromptStatus.OK)
-                return false;
+            if (doc == null) return result;
+            Editor ed = doc.Editor;
 
-            point = ppr.Value;
-            return true;
+            if (!pickInOrder)
+            {
+                var filter = new SelectionFilter(new[] { new TypedValue((int)DxfCode.Start, "DIMENSION") });
+                var opts = new PromptSelectionOptions
+                {
+                    MessageForAdding = "\nSelect dimensions (window/crossing, or activate a Viewport first): ",
+                    AllowDuplicates = false
+                };
+
+                PromptSelectionResult psr = ed.GetSelection(opts, filter);
+                if (psr.Status == PromptStatus.OK && psr.Value != null)
+                {
+                    foreach (SelectedObject sel in psr.Value)
+                    {
+                        if (sel != null && seen.Add(sel.ObjectId))
+                            result.Add(sel.ObjectId);
+                    }
+                }
+                return result;
+            }
+
+            while (true)
+            {
+                int nextIndex = result.Count + 1;
+                var opts = new PromptEntityOptions($"\nSelect dimension #{nextIndex} [SwitchSpace] (Enter/Esc to finish): ");
+                opts.SetRejectMessage("\nOnly Dimension objects are allowed.");
+                opts.AddAllowedClass(typeof(Dimension), false);
+                opts.Keywords.Add("SwitchSpace", "SWitch", "SwitchSpace");
+                opts.AllowNone = true;
+
+                PromptEntityResult per = ed.GetEntity(opts);
+                if (per.Status == PromptStatus.Keyword && per.StringResult == "SwitchSpace")
+                {
+                    ToggleLayoutViewportSpace(doc);
+                    continue;
+                }
+
+                if (per.Status != PromptStatus.OK)
+                    break;
+
+                if (seen.Add(per.ObjectId))
+                {
+                    result.Add(per.ObjectId);
+                    ed.WriteMessage($"\nAdded dimension #{result.Count}.");
+                }
+                else
+                {
+                    ed.WriteMessage("\nDimension already in selection.");
+                }
+            }
+
+            return result;
+        }
+
+        public static void ToggleLayoutViewportSpace(Document doc)
+        {
+            if (doc == null) return;
+            try
+            {
+                if (doc.Database.TileMode)
+                {
+                    doc.Editor.WriteMessage("\nAlready in Model tab.");
+                    return;
+                }
+
+                short cvport = Convert.ToInt16(Autodesk.AutoCAD.ApplicationServices.Application.GetSystemVariable("CVPORT"));
+                if (cvport == 1)
+                    doc.Editor.SwitchToModelSpace();
+                else
+                    doc.Editor.SwitchToPaperSpace();
+            }
+            catch (System.Exception ex)
+            {
+                doc.Editor.WriteMessage("\nUnable to switch space: " + ex.Message);
+            }
+        }
+
+        public static void EnsurePaperSpaceIfInLayout(Document doc)
+        {
+            if (doc == null || doc.Database.TileMode) return;
+            try
+            {
+                short cvport = Convert.ToInt16(Autodesk.AutoCAD.ApplicationServices.Application.GetSystemVariable("CVPORT"));
+                if (cvport != 1)
+                    doc.Editor.SwitchToPaperSpace();
+            }
+            catch (System.Exception) { }
+        }
+
+        public static ObjectId PromptExistingTable(Document doc)
+        {
+            if (doc == null) return ObjectId.Null;
+            EnsurePaperSpaceIfInLayout(doc);
+
+            var opts = new PromptEntityOptions("\nSelect existing AutoCAD Table to update: ");
+            opts.SetRejectMessage("\nOnly AutoCAD Table objects are allowed.");
+            opts.AddAllowedClass(typeof(Table), false);
+
+            PromptEntityResult per = doc.Editor.GetEntity(opts);
+            return per.Status == PromptStatus.OK ? per.ObjectId : ObjectId.Null;
+        }
+
+        public static List<DimTableRowItem> ReadExistingTableRows(Document doc, ObjectId tableId, out DimTableOptions detectedOptions)
+        {
+            detectedOptions = new DimTableOptions();
+            var existingRows = new List<DimTableRowItem>();
+            if (doc == null || tableId.IsNull) return existingRows;
+
+            using (Transaction tr = doc.TransactionManager.StartTransaction())
+            {
+                var table = tr.GetObject(tableId, OpenMode.ForRead, false) as Table;
+                if (table == null || table.Rows.Count < 2 || table.Columns.Count < 2)
+                {
+                    tr.Commit();
+                    return existingRows;
+                }
+
+                detectedOptions.TableTitle = StripMText(table.Cells[0, 0].TextString);
+                detectedOptions.VariableHeader = StripMText(table.Cells[1, 0].TextString);
+                detectedOptions.ValueHeader = StripMText(table.Cells[1, 1].TextString);
+                detectedOptions.ShowUnitColumn = table.Columns.Count >= 3;
+                detectedOptions.ShowTypeColumn = table.Columns.Count >= 4;
+                if (detectedOptions.ShowUnitColumn)
+                    detectedOptions.UnitHeader = StripMText(table.Cells[1, 2].TextString);
+                if (detectedOptions.ShowTypeColumn)
+                    detectedOptions.TypeHeader = StripMText(table.Cells[1, 3].TextString);
+
+                for (int r = 2; r < table.Rows.Count; r++)
+                {
+                    string varName = StripMText(table.Cells[r, 0].TextString);
+                    string valStr = StripMText(table.Cells[r, 1].TextString);
+                    string unitStr = table.Columns.Count >= 3 ? StripMText(table.Cells[r, 2].TextString) : string.Empty;
+                    string typeStr = table.Columns.Count >= 4 ? StripMText(table.Cells[r, 3].TextString) : string.Empty;
+
+                    existingRows.Add(new DimTableRowItem
+                    {
+                        Order = existingRows.Count + 1,
+                        Variable = varName,
+                        Value = valStr,
+                        Unit = unitStr,
+                        Type = typeStr,
+                        IsFromExistingTable = true,
+                        IsMatchedInSelection = false,
+                        SyncStatus = "Unselected (Kept)"
+                    });
+                }
+
+                tr.Commit();
+            }
+
+            SortRowsByVariable(existingRows);
+            return existingRows;
+        }
+
+        public static List<DimTableRowItem> ReconcileTableRows(
+            IList<DimTableRowItem> existingRows,
+            IList<DimTableRowItem> newlySelectedRows,
+            UnselectedTableRowsBehavior unselectedBehavior,
+            out int unselectedCount)
+        {
+            unselectedCount = 0;
+            var merged = new List<DimTableRowItem>();
+            var existingByVar = new Dictionary<string, DimTableRowItem>(StringComparer.OrdinalIgnoreCase);
+
+            if (existingRows != null)
+            {
+                foreach (DimTableRowItem ex in existingRows)
+                {
+                    string key = (ex.Variable ?? string.Empty).Trim();
+                    if (!string.IsNullOrEmpty(key) && !existingByVar.ContainsKey(key))
+                        existingByVar[key] = ex;
+                }
+            }
+
+            var matchedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (newlySelectedRows != null)
+            {
+                foreach (DimTableRowItem sel in newlySelectedRows)
+                {
+                    string key = (sel.Variable ?? string.Empty).Trim();
+                    if (!string.IsNullOrEmpty(key) && existingByVar.TryGetValue(key, out DimTableRowItem old))
+                    {
+                        matchedKeys.Add(key);
+                        bool changed = !string.Equals(old.Value, sel.Value, StringComparison.Ordinal) ||
+                                       !string.Equals(old.Unit, sel.Unit, StringComparison.Ordinal) ||
+                                       !string.Equals(old.Type, sel.Type, StringComparison.Ordinal);
+
+                        sel.IsFromExistingTable = true;
+                        sel.IsMatchedInSelection = true;
+                        sel.SyncStatus = changed ? "Updated" : "Unchanged";
+                    }
+                    else
+                    {
+                        sel.IsFromExistingTable = false;
+                        sel.IsMatchedInSelection = true;
+                        sel.SyncStatus = "New";
+                    }
+                    merged.Add(sel);
+                }
+            }
+
+            if (existingRows != null)
+            {
+                foreach (DimTableRowItem ex in existingRows)
+                {
+                    string key = (ex.Variable ?? string.Empty).Trim();
+                    if (!string.IsNullOrEmpty(key) && matchedKeys.Contains(key))
+                        continue;
+
+                    unselectedCount++;
+                    ex.IsFromExistingTable = true;
+                    ex.IsMatchedInSelection = false;
+                    ex.SyncStatus = unselectedBehavior == UnselectedTableRowsBehavior.RemoveUnselected
+                        ? "Will Remove"
+                        : "Unselected (Skipped)";
+                    merged.Add(ex);
+                }
+            }
+
+            SortRowsByVariable(merged);
+            return merged;
+        }
+
+        public static bool PromptInsertionPointWithJig(
+            Document doc,
+            IList<DimTableRowItem> rows,
+            DimTableOptions options,
+            out Point3d insertionPoint)
+        {
+            insertionPoint = Point3d.Origin;
+            if (doc == null || rows == null || rows.Count == 0) return false;
+
+            EnsurePaperSpaceIfInLayout(doc);
+
+            using (Table previewTable = BuildTableEntity(doc.Database, Point3d.Origin, rows, options))
+            {
+                var jig = new TableTopLeftJig(previewTable);
+                PromptResult pr = doc.Editor.Drag(jig);
+                if (pr.Status != PromptStatus.OK)
+                    return false;
+
+                insertionPoint = jig.CurrentPoint;
+                return true;
+            }
         }
 
         public static ObjectId CreateDimensionTable(
@@ -173,9 +424,80 @@ namespace RevoCAD.Services
             if (doc == null || rows == null || rows.Count == 0 || options == null)
                 return ObjectId.Null;
 
+            EnsurePaperSpaceIfInLayout(doc);
             Database db = doc.Database;
-            double th = options.TextHeight > 0.001 ? options.TextHeight : 0.18;
-            string font = string.IsNullOrWhiteSpace(options.FontFamilyName) ? "Arial" : options.FontFamilyName;
+            ObjectId createdId;
+
+            using (doc.LockDocument())
+            using (Transaction tr = doc.TransactionManager.StartTransaction())
+            {
+                Table table = BuildTableEntity(db, insertionPoint, rows, options);
+                var space = (BlockTableRecord)tr.GetObject(db.CurrentSpaceId, OpenMode.ForWrite);
+                createdId = space.AppendEntity(table);
+                tr.AddNewlyCreatedDBObject(table, true);
+                table.GenerateLayout();
+                tr.Commit();
+            }
+
+            return createdId;
+        }
+
+        public static void UpdateDimensionTable(
+            Document doc,
+            ObjectId tableId,
+            IList<DimTableRowItem> rows,
+            DimTableOptions options,
+            UnselectedTableRowsBehavior unselectedBehavior)
+        {
+            if (doc == null || tableId.IsNull || rows == null || options == null)
+                return;
+
+            var finalRows = new List<DimTableRowItem>();
+            foreach (DimTableRowItem row in rows)
+            {
+                if (unselectedBehavior == UnselectedTableRowsBehavior.RemoveUnselected &&
+                    row.IsFromExistingTable && !row.IsMatchedInSelection)
+                {
+                    continue;
+                }
+                finalRows.Add(row);
+            }
+
+            if (finalRows.Count == 0) return;
+            SortRowsByVariable(finalRows);
+
+            using (doc.LockDocument())
+            using (Transaction tr = doc.TransactionManager.StartTransaction())
+            {
+                var table = tr.GetObject(tableId, OpenMode.ForWrite, false) as Table;
+                if (table != null)
+                {
+                    PopulateTableContents(doc.Database, table, finalRows, options);
+                    table.GenerateLayout();
+                }
+                tr.Commit();
+            }
+        }
+
+        private static Table BuildTableEntity(Database db, Point3d position, IList<DimTableRowItem> rows, DimTableOptions options)
+        {
+            var table = new Table
+            {
+                TableStyle = db.Tablestyle,
+                Position = position,
+                FlowDirection = FlowDirection.TopToBottom
+            };
+            PopulateTableContents(db, table, rows, options);
+            return table;
+        }
+
+        private static void PopulateTableContents(Database db, Table table, IList<DimTableRowItem> rows, DimTableOptions options)
+        {
+            DwgTextStyleOption style = options.TextStyle;
+            double th = style != null && style.TextSize > 0.001 ? style.TextSize : (db.Dimtxt > 0.001 ? db.Dimtxt : 0.125);
+            ObjectId styleId = style != null && !style.StyleId.IsNull ? style.StyleId : db.Textstyle;
+            bool useBoldMText = style != null && style.SupportsBoldMText;
+            string typeFace = style?.TypeFace ?? string.Empty;
 
             var headers = new List<string>
             {
@@ -190,99 +512,115 @@ namespace RevoCAD.Services
             int colCount = headers.Count;
             int rowCount = 2 + rows.Count;
 
-            ObjectId createdId;
-            using (doc.LockDocument())
-            using (Transaction tr = doc.TransactionManager.StartTransaction())
+            table.SetSize(rowCount, colCount);
+            table.MergeCells(CellRange.Create(table, 0, 0, 0, colCount - 1));
+
+            // Title Row (Row 0) - Bold
+            table.Rows[0].Height = th * 2.3;
+            string titleText = string.IsNullOrWhiteSpace(options.TableTitle) ? "DIMENSION DATA" : options.TableTitle;
+            Cell titleCell = table.Cells[0, 0];
+            titleCell.TextStyleId = styleId;
+            titleCell.Alignment = CellAlignment.MiddleCenter;
+            titleCell.TextHeight = th * 1.15;
+            titleCell.TextString = useBoldMText ? FormatBoldMText(typeFace, titleText) : titleText;
+
+            // Header Row (Row 1) - Bold
+            table.Rows[1].Height = th * 2.0;
+            int[] maxChars = new int[colCount];
+            for (int c = 0; c < colCount; c++)
             {
-                var table = new Table
-                {
-                    TableStyle = db.Tablestyle,
-                    Position = insertionPoint
-                };
-                table.SetSize(rowCount, colCount);
-
-                // Merge title row across all columns
-                table.MergeCells(CellRange.Create(table, 0, 0, 0, colCount - 1));
-
-                // Title row (Row 0) - Always Bold via MText formatting without creating a new TextStyle
-                table.Rows[0].Height = th * 2.3;
-                string titleText = string.IsNullOrWhiteSpace(options.TableTitle) ? "DIMENSION DATA" : options.TableTitle;
-                Cell titleCell = table.Cells[0, 0];
-                titleCell.Alignment = CellAlignment.MiddleCenter;
-                titleCell.TextHeight = th * 1.15;
-                titleCell.TextString = FormatMText(font, bold: true, titleText);
-
-                // Header row (Row 1) - Always Bold via MText formatting without creating a new TextStyle
-                table.Rows[1].Height = th * 2.0;
-                int[] maxChars = new int[colCount];
-                for (int c = 0; c < colCount; c++)
-                {
-                    maxChars[c] = Math.Max(4, headers[c].Length);
-                    Cell headerCell = table.Cells[1, c];
-                    headerCell.Alignment = CellAlignment.MiddleCenter;
-                    headerCell.TextHeight = th;
-                    headerCell.TextString = FormatMText(font, bold: true, headers[c]);
-                }
-
-                // Data rows (Row 2+)
-                for (int r = 0; r < rows.Count; r++)
-                {
-                    int tableRow = r + 2;
-                    table.Rows[tableRow].Height = th * 1.85;
-                    DimTableRowItem item = rows[r];
-
-                    var values = new List<string>
-                    {
-                        item.Variable ?? string.Empty,
-                        item.Value ?? string.Empty
-                    };
-                    if (options.ShowUnitColumn)
-                        values.Add(item.Unit ?? string.Empty);
-                    if (options.ShowTypeColumn)
-                        values.Add(item.Type ?? string.Empty);
-
-                    for (int c = 0; c < colCount; c++)
-                    {
-                        string cellVal = values[c];
-                        if (cellVal.Length > maxChars[c])
-                            maxChars[c] = cellVal.Length;
-
-                        Cell dataCell = table.Cells[tableRow, c];
-                        dataCell.Alignment = CellAlignment.MiddleCenter;
-                        dataCell.TextHeight = th;
-                        dataCell.TextString = FormatMText(font, bold: false, cellVal);
-                    }
-                }
-
-                for (int c = 0; c < colCount; c++)
-                {
-                    double width = Math.Max(th * 6.0, maxChars[c] * th * 0.95 + th * 2.4);
-                    table.Columns[c].Width = width;
-                }
-
-                var space = (BlockTableRecord)tr.GetObject(db.CurrentSpaceId, OpenMode.ForWrite);
-                createdId = space.AppendEntity(table);
-                tr.AddNewlyCreatedDBObject(table, true);
-                table.GenerateLayout();
-                tr.Commit();
+                maxChars[c] = Math.Max(4, headers[c].Length);
+                Cell headerCell = table.Cells[1, c];
+                headerCell.TextStyleId = styleId;
+                headerCell.Alignment = CellAlignment.MiddleCenter;
+                headerCell.TextHeight = th;
+                headerCell.TextString = useBoldMText ? FormatBoldMText(typeFace, headers[c]) : headers[c];
             }
 
-            return createdId;
+            // Data Rows (Row 2+)
+            for (int r = 0; r < rows.Count; r++)
+            {
+                int tableRow = r + 2;
+                table.Rows[tableRow].Height = th * 1.85;
+                DimTableRowItem item = rows[r];
+
+                var values = new List<string>
+                {
+                    item.Variable ?? string.Empty,
+                    item.Value ?? string.Empty
+                };
+                if (options.ShowUnitColumn)
+                    values.Add(item.Unit ?? string.Empty);
+                if (options.ShowTypeColumn)
+                    values.Add(item.Type ?? string.Empty);
+
+                for (int c = 0; c < colCount; c++)
+                {
+                    string cellVal = values[c];
+                    if (cellVal.Length > maxChars[c])
+                        maxChars[c] = cellVal.Length;
+
+                    Cell dataCell = table.Cells[tableRow, c];
+                    dataCell.TextStyleId = styleId;
+                    dataCell.Alignment = CellAlignment.MiddleCenter;
+                    dataCell.TextHeight = th;
+                    dataCell.TextString = cellVal;
+                }
+            }
+
+            for (int c = 0; c < colCount; c++)
+            {
+                double width = Math.Max(th * 6.0, maxChars[c] * th * 0.95 + th * 2.4);
+                table.Columns[c].Width = width;
+            }
         }
 
-        private static string FormatMText(string fontFamily, bool bold, string text)
+        private static string FormatBoldMText(string typeFace, string text)
         {
-            string safe = EscapeMText(text ?? string.Empty);
-            int b = bold ? 1 : 0;
-            return $"{{\\f{fontFamily}|b{b}|i0|c0|p0;{safe}}}";
-        }
-
-        private static string EscapeMText(string text)
-        {
-            return text
+            string safe = (text ?? string.Empty)
                 .Replace("\\", "\\\\")
                 .Replace("{", "\\{")
                 .Replace("}", "\\}");
+            return $"{{\\f{typeFace}|b1|i0|c0|p0;{safe}}}";
+        }
+
+        private static string StripMText(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return string.Empty;
+            Match m = MTextPrefixRegex.Match(raw.Trim());
+            string inner = m.Success ? m.Groups[1].Value : raw.Trim();
+            return inner.Replace("\\{", "{").Replace("\\}", "}").Replace("\\\\", "\\");
+        }
+
+        private static int CompareNatural(string a, string b)
+        {
+            string sa = a ?? string.Empty;
+            string sb = b ?? string.Empty;
+            if (string.Equals(sa, sb, StringComparison.OrdinalIgnoreCase)) return 0;
+            if (string.IsNullOrEmpty(sa)) return 1;
+            if (string.IsNullOrEmpty(sb)) return -1;
+
+            MatchCollection ma = NaturalTokenRegex.Matches(sa);
+            MatchCollection mb = NaturalTokenRegex.Matches(sb);
+            int count = Math.Min(ma.Count, mb.Count);
+
+            for (int i = 0; i < count; i++)
+            {
+                string ta = ma[i].Value;
+                string tb = mb[i].Value;
+                if (long.TryParse(ta, out long na) && long.TryParse(tb, out long nb))
+                {
+                    int cmp = na.CompareTo(nb);
+                    if (cmp != 0) return cmp;
+                }
+                else
+                {
+                    int cmp = string.Compare(ta, tb, StringComparison.OrdinalIgnoreCase);
+                    if (cmp != 0) return cmp;
+                }
+            }
+
+            return ma.Count.CompareTo(mb.Count);
         }
 
         private static int ResolveDecimals(Dimension dim, Database db)
@@ -306,6 +644,42 @@ namespace RevoCAD.Services
             if (dim is LineAngularDimension2 || dim is Point3AngularDimension) return "Angular";
             if (dim is OrdinateDimension) return "Ordinate";
             return "Dimension";
+        }
+
+        private sealed class TableTopLeftJig : DrawJig
+        {
+            private readonly Table table;
+            public Point3d CurrentPoint { get; private set; } = Point3d.Origin;
+
+            public TableTopLeftJig(Table table)
+            {
+                this.table = table;
+                this.table.GenerateLayout();
+            }
+
+            protected override SamplerStatus Sampler(JigPrompts prompts)
+            {
+                var opts = new JigPromptPointOptions("\nSpecify table top-left insertion point: ")
+                {
+                    UserInputControls = UserInputControls.Accept3dCoordinates | UserInputControls.NullResponseAccepted
+                };
+                PromptPointResult ppr = prompts.AcquirePoint(opts);
+                if (ppr.Status != PromptStatus.OK)
+                    return SamplerStatus.Cancel;
+
+                if (ppr.Value.DistanceTo(CurrentPoint) < 1e-6)
+                    return SamplerStatus.NoChange;
+
+                CurrentPoint = ppr.Value;
+                table.Position = CurrentPoint;
+                return SamplerStatus.OK;
+            }
+
+            protected override bool WorldDraw(WorldDraw draw)
+            {
+                if (draw == null) return false;
+                return draw.Geometry.Draw(table);
+            }
         }
     }
 }

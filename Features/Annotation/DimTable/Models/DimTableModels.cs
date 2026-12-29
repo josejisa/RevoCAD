@@ -4,6 +4,23 @@ using Autodesk.AutoCAD.DatabaseServices;
 
 namespace RevoCAD.Models
 {
+    public enum UnselectedTableRowsBehavior
+    {
+        KeepAndSkip,
+        RemoveUnselected
+    }
+
+    public sealed class DwgTextStyleOption
+    {
+        public ObjectId StyleId { get; set; }
+        public string Name { get; set; }
+        public string TypeFace { get; set; }
+        public double TextSize { get; set; }
+        public bool SupportsBoldMText { get; set; }
+
+        public override string ToString() => Name ?? string.Empty;
+    }
+
     public sealed class DimTableOptions
     {
         public string TableTitle { get; set; } = "DIMENSION DATA";
@@ -13,8 +30,7 @@ namespace RevoCAD.Models
         public string TypeHeader { get; set; } = "TYPE";
         public bool ShowUnitColumn { get; set; } = true;
         public bool ShowTypeColumn { get; set; } = true;
-        public string FontFamilyName { get; set; } = "Arial";
-        public double TextHeight { get; set; } = 0.18;
+        public DwgTextStyleOption TextStyle { get; set; }
         public string UnitMode { get; set; } = "Auto";
     }
 
@@ -25,6 +41,9 @@ namespace RevoCAD.Models
         private string value;
         private string unit;
         private string type;
+        private string syncStatus;
+        private bool isFromExistingTable;
+        private bool isMatchedInSelection;
 
         public ObjectId DimensionId { get; set; }
         public double RawMeasurement { get; set; }
@@ -60,6 +79,24 @@ namespace RevoCAD.Models
         {
             get => type;
             set { if (type != value) { type = value; OnPropertyChanged(); } }
+        }
+
+        public string SyncStatus
+        {
+            get => syncStatus;
+            set { if (syncStatus != value) { syncStatus = value; OnPropertyChanged(); } }
+        }
+
+        public bool IsFromExistingTable
+        {
+            get => isFromExistingTable;
+            set { if (isFromExistingTable != value) { isFromExistingTable = value; OnPropertyChanged(); } }
+        }
+
+        public bool IsMatchedInSelection
+        {
+            get => isMatchedInSelection;
+            set { if (isMatchedInSelection != value) { isMatchedInSelection = value; OnPropertyChanged(); } }
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
