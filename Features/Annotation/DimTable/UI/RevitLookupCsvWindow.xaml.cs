@@ -45,6 +45,9 @@ namespace RevoCAD.UI
             string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
             FilePathBox.Text = Path.Combine(docs, defaultFileName);
 
+            if (File.Exists(FilePathBox.Text) && ExportModeCombo.Items.Count > 1)
+                ExportModeCombo.SelectedIndex = 1;
+
             initializing = false;
             RefreshPreviewAndSchema();
         }
@@ -130,21 +133,28 @@ namespace RevoCAD.UI
             Dispatcher.BeginInvoke(new Action(RefreshPreviewAndSchema));
         }
 
+        private RevitLookupColumnItem GetActiveLookupKeyColumn()
+        {
+            if (IncludeLookupKeyCheckBox?.IsChecked != true)
+                return null;
+
+            return new RevitLookupColumnItem
+            {
+                Order = 0,
+                IsLookupKey = true,
+                ParameterName = string.IsNullOrWhiteSpace(LookupKeyNameBox?.Text) ? "DN" : LookupKeyNameBox.Text.Trim(),
+                DataType = Convert.ToString(LookupKeyTypeCombo?.SelectedItem) ?? "length",
+                Unit = Convert.ToString(LookupKeyUnitCombo?.SelectedItem) ?? string.Empty,
+                Value = LookupKeyValueBox?.Text ?? string.Empty
+            };
+        }
+
         private List<RevitLookupColumnItem> BuildExportColumnsList()
         {
             var list = new List<RevitLookupColumnItem>();
-            if (IncludeLookupKeyCheckBox?.IsChecked == true)
-            {
-                list.Add(new RevitLookupColumnItem
-                {
-                    Order = 0,
-                    IsLookupKey = true,
-                    ParameterName = string.IsNullOrWhiteSpace(LookupKeyNameBox?.Text) ? "DN" : LookupKeyNameBox.Text.Trim(),
-                    DataType = Convert.ToString(LookupKeyTypeCombo?.SelectedItem) ?? "length",
-                    Unit = Convert.ToString(LookupKeyUnitCombo?.SelectedItem) ?? string.Empty,
-                    Value = LookupKeyValueBox?.Text ?? string.Empty
-                });
-            }
+            RevitLookupColumnItem keyCol = GetActiveLookupKeyColumn();
+            if (keyCol != null)
+                list.Add(keyCol);
 
             for (int i = 0; i < columns.Count; i++)
             {
@@ -166,33 +176,49 @@ namespace RevoCAD.UI
             if (ColumnCountText != null)
                 ColumnCountText.Text = $"RevoCAD · {exportCols.Count} Revit parameter column(s)";
 
-            if (ExportButton != null)
-                ExportButton.Content = IsAppendMode ? "Append Row" : "Export CSV";
+            UpdateSchemaBanner(exportCols, rowLabel);
 
-            UpdateSchemaBanner(exportCols);
+            if (ExportButton != null)
+            {
+                if (!IsAppendMode)
+                    ExportButton.Content = "Export CSV";
+                else if (lastSchemaCheck?.IsValid == true && lastSchemaCheck.HasExistingRowMatch)
+                    ExportButton.Content = "Update Row";
+                else
+                    ExportButton.Content = "Append Row";
+            }
         }
 
-        private void UpdateSchemaBanner(IList<RevitLookupColumnItem> exportCols)
+        private void UpdateSchemaBanner(IList<RevitLookupColumnItem> exportCols, string rowLabel)
         {
             if (SchemaBanner == null || SchemaBannerText == null) return;
 
+            string path = FilePathBox?.Text?.Trim();
+
             if (!IsAppendMode)
             {
-                SchemaBanner.Visibility = WpfVisibility.Collapsed;
                 lastSchemaCheck = null;
+                if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
+                {
+                    SchemaBanner.Visibility = WpfVisibility.Visible;
+                    SchemaBannerText.Text = "Existing CSV file detected at this path. Exporting in 'Create New CSV' mode will overwrite it completely; switch to 'Update / Append Existing CSV' to update matching rows or append safely.";
+                }
+                else
+                {
+                    SchemaBanner.Visibility = WpfVisibility.Collapsed;
+                }
                 return;
             }
 
-            string path = FilePathBox?.Text?.Trim();
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
             {
                 SchemaBanner.Visibility = WpfVisibility.Visible;
-                SchemaBannerText.Text = "Select an existing Revit Lookup .csv file to check column alignment and append this row.";
+                SchemaBannerText.Text = "Select an existing Revit Lookup .csv file to check column alignment and update/append this row.";
                 lastSchemaCheck = null;
                 return;
             }
 
-            lastSchemaCheck = RevitLookupCsvService.InspectExistingCsv(path, exportCols);
+            lastSchemaCheck = RevitLookupCsvService.InspectExistingCsv(path, exportCols, rowLabel, GetActiveLookupKeyColumn());
             SchemaBanner.Visibility = WpfVisibility.Visible;
 
             if (!lastSchemaCheck.IsValid)
@@ -201,22 +227,49 @@ namespace RevoCAD.UI
                 return;
             }
 
-            if (lastSchemaCheck.ExactMatch)
+            var parts = new List<string>();
+
+            if (lastSchemaCheck.HasExistingRowMatch)
             {
-                SchemaBannerText.Text = $"Exact column match with existing CSV ({lastSchemaCheck.ExistingRowCount} existing row(s)). New row will be placed cleanly below existing rows.";
-            }
-            else
-            {
-                var parts = new List<string>
+                if (!lastSchemaCheck.HasValueChangesInMatchedRow)
                 {
-                    $"Schema difference detected ({lastSchemaCheck.ExistingRowCount} existing row(s)):"
-                };
+                    parts.Add($"Duplicate detected: {lastSchemaCheck.MatchedByDescription} already exists at CSV row {lastSchemaCheck.FirstMatchingRowNumber} with identical values. Exporting will update row {lastSchemaCheck.FirstMatchingRowNumber} in place (no duplicate row will be added).");
+                }
+                else
+                {
+                    var previewChanges = new List<string>();
+                    int maxShow = Math.Min(4, lastSchemaCheck.ChangedColumnSummaries.Count);
+                    for (int i = 0; i < maxShow; i++)
+                        previewChanges.Add(lastSchemaCheck.ChangedColumnSummaries[i]);
+                    string suffix = lastSchemaCheck.ChangedColumnSummaries.Count > maxShow
+                        ? $" (+{lastSchemaCheck.ChangedColumnSummaries.Count - maxShow} more)"
+                        : string.Empty;
+
+                    parts.Add($"Existing row detected: {lastSchemaCheck.MatchedByDescription} at CSV row {lastSchemaCheck.FirstMatchingRowNumber} will be updated in place ({string.Join(", ", previewChanges)}{suffix}).");
+                }
+
+                if (lastSchemaCheck.MatchingCsvRowNumbers.Count > 1)
+                    parts.Add($"Note: {lastSchemaCheck.MatchingCsvRowNumbers.Count} matching rows exist in CSV (rows {string.Join(", ", lastSchemaCheck.MatchingCsvRowNumbers)}); row {lastSchemaCheck.FirstMatchingRowNumber} will be updated.");
+            }
+            else if (lastSchemaCheck.RowLabelOnlyMatchRowNumber > 0)
+            {
+                string currentKey = LookupKeyValueBox?.Text?.Trim();
+                parts.Add($"Row Name '{(rowLabel ?? string.Empty).Trim()}' already exists at CSV row {lastSchemaCheck.RowLabelOnlyMatchRowNumber} (key '{lastSchemaCheck.RowLabelOnlyExistingKeyValue}'), while current key is '{currentKey}'. Exporting will append a new row below.");
+            }
+            else if (lastSchemaCheck.ExactMatch)
+            {
+                parts.Add($"Exact column match ({lastSchemaCheck.ExistingRowCount} existing row(s)). No duplicate found — new row will be appended cleanly below.");
+            }
+
+            if (!lastSchemaCheck.ExactMatch)
+            {
                 if (lastSchemaCheck.NewColumnsAddedAtEnd.Count > 0)
                     parts.Add("New columns added at the end: " + string.Join(", ", lastSchemaCheck.NewColumnsAddedAtEnd) + ".");
                 if (lastSchemaCheck.MissingExistingColumns.Count > 0)
-                    parts.Add("Existing columns not in this row (left blank): " + string.Join(", ", lastSchemaCheck.MissingExistingColumns) + ".");
-                SchemaBannerText.Text = string.Join(" ", parts);
+                    parts.Add("Existing CSV columns not in this row (preserved on update / left blank on append): " + string.Join(", ", lastSchemaCheck.MissingExistingColumns) + ".");
             }
+
+            SchemaBannerText.Text = string.Join(" ", parts);
         }
 
         private void BrowseButton_Click(object sender, RoutedEventArgs e)
@@ -332,38 +385,99 @@ namespace RevoCAD.UI
                         return;
                     }
 
-                    RevitLookupCsvSchemaCheck check = RevitLookupCsvService.InspectExistingCsv(path, exportCols);
+                    RevitLookupColumnItem lookupKeyCol = GetActiveLookupKeyColumn();
+                    RevitLookupCsvSchemaCheck check = RevitLookupCsvService.InspectExistingCsv(path, exportCols, rowLabel, lookupKeyCol);
                     if (!check.IsValid)
                     {
                         ShowDialog("Revit Lookup CSV", check.ErrorMessage, RevoDialogType.Error, "OK");
                         return;
                     }
 
-                    if (!check.ExactMatch)
+                    if (check.HasExistingRowMatch || !check.ExactMatch || check.RowLabelOnlyMatchRowNumber > 0)
                     {
-                        var warn = new RevoDialogWindow(
-                            "Column Mismatch Warning",
-                            "The existing CSV columns do not match all parameters in this row.\n\n" +
-                            (check.NewColumnsAddedAtEnd.Count > 0
-                                ? "• New columns will be placed at the end: " + string.Join(", ", check.NewColumnsAddedAtEnd) + "\n"
-                                : string.Empty) +
-                            (check.MissingExistingColumns.Count > 0
-                                ? "• Missing columns in this row will stay blank: " + string.Join(", ", check.MissingExistingColumns) + "\n"
-                                : string.Empty) +
-                            "\nAppend row anyway?",
-                            RevoDialogType.Warning,
-                            "Append Row",
+                        var msgParts = new List<string>();
+                        string dialogTitle;
+                        string confirmLabel;
+                        RevoDialogType dialogType;
+
+                        if (check.HasExistingRowMatch)
+                        {
+                            confirmLabel = "Update Row";
+                            if (!check.HasValueChangesInMatchedRow)
+                            {
+                                dialogTitle = "Row Already Exists (No Changes)";
+                                dialogType = RevoDialogType.Warning;
+                                msgParts.Add($"{check.MatchedByDescription} already exists at CSV row #{check.FirstMatchingRowNumber} with identical values.");
+                            }
+                            else
+                            {
+                                dialogTitle = "Update Existing CSV Row";
+                                dialogType = RevoDialogType.Question;
+                                msgParts.Add($"{check.MatchedByDescription} already exists at CSV row #{check.FirstMatchingRowNumber}.");
+
+                                int maxChanges = Math.Min(8, check.ChangedColumnSummaries.Count);
+                                var changeLines = new List<string>();
+                                for (int i = 0; i < maxChanges; i++)
+                                    changeLines.Add("• " + check.ChangedColumnSummaries[i]);
+                                if (check.ChangedColumnSummaries.Count > maxChanges)
+                                    changeLines.Add($"• ...and {check.ChangedColumnSummaries.Count - maxChanges} more change(s)");
+
+                                msgParts.Add("Changes to apply:\n" + string.Join("\n", changeLines));
+                            }
+
+                            if (check.MatchingCsvRowNumbers.Count > 1)
+                            {
+                                msgParts.Add($"Note: {check.MatchingCsvRowNumbers.Count} matching rows were found in the CSV (rows {string.Join(", ", check.MatchingCsvRowNumbers)}). Only row #{check.FirstMatchingRowNumber} will be updated.");
+                            }
+                        }
+                        else if (check.RowLabelOnlyMatchRowNumber > 0)
+                        {
+                            dialogTitle = "Row Name Already Exists";
+                            dialogType = RevoDialogType.Warning;
+                            confirmLabel = "Append Row";
+                            msgParts.Add($"Row Name '{rowLabel.Trim()}' already exists at CSV row #{check.RowLabelOnlyMatchRowNumber} with key '{check.RowLabelOnlyExistingKeyValue}', while your current key is '{lookupKeyCol?.Value?.Trim()}'.");
+                        }
+                        else
+                        {
+                            dialogTitle = "Column Mismatch Warning";
+                            dialogType = RevoDialogType.Warning;
+                            confirmLabel = "Append Row";
+                            msgParts.Add("The existing CSV columns do not match all parameters in this row.");
+                        }
+
+                        if (!check.ExactMatch)
+                        {
+                            var schemaLines = new List<string>();
+                            if (check.NewColumnsAddedAtEnd.Count > 0)
+                                schemaLines.Add("• New columns will be added at the end: " + string.Join(", ", check.NewColumnsAddedAtEnd));
+                            if (check.MissingExistingColumns.Count > 0)
+                                schemaLines.Add("• Existing columns missing here will be " + (check.HasExistingRowMatch ? "preserved" : "left blank") + ": " + string.Join(", ", check.MissingExistingColumns));
+                            msgParts.Add(string.Join("\n", schemaLines));
+                        }
+
+                        msgParts.Add(check.HasExistingRowMatch
+                            ? $"Update CSV row #{check.FirstMatchingRowNumber} in place? (No duplicate row will be added.)"
+                            : "Append as a new row below existing rows?");
+
+                        var confirmDlg = new RevoDialogWindow(
+                            dialogTitle,
+                            string.Join("\n\n", msgParts),
+                            dialogType,
+                            confirmLabel,
                             "Cancel")
                         {
                             Owner = this
                         };
 
-                        if (warn.ShowDialog() != true)
+                        if (confirmDlg.ShowDialog() != true)
                             return;
                     }
 
-                    RevitLookupCsvService.AppendRowToExistingCsv(path, rowLabel, exportCols);
-                    ShowDialog("Revit Lookup CSV", "Row appended successfully to:\n" + path, RevoDialogType.Success, "OK");
+                    RevitLookupCsvService.UpsertRowToExistingCsv(path, rowLabel, exportCols, lookupKeyCol, out int updatedRowNumber);
+                    string doneMsg = updatedRowNumber > 0
+                        ? $"Existing CSV row #{updatedRowNumber} updated in place (no duplicate created):\n{path}"
+                        : $"New row appended successfully to:\n{path}";
+                    ShowDialog("Revit Lookup CSV", doneMsg, RevoDialogType.Success, "OK");
                 }
                 else
                 {
@@ -371,7 +485,7 @@ namespace RevoCAD.UI
                     {
                         var overwrite = new RevoDialogWindow(
                             "Overwrite Existing File",
-                            "The file already exists:\n" + path + "\n\nOverwrite it with a new Revit Lookup CSV?",
+                            "The file already exists:\n" + path + "\n\nOverwrite it with a new single-row Revit Lookup CSV?\n(Tip: Choose Cancel and switch Export Mode to 'Update / Append Existing CSV' to preserve existing rows.)",
                             RevoDialogType.Question,
                             "Overwrite",
                             "Cancel")

@@ -137,6 +137,14 @@ namespace RevoCAD.Models
         public List<string> ExistingHeaders { get; set; } = new List<string>();
         public List<string> NewColumnsAddedAtEnd { get; set; } = new List<string>();
         public List<string> MissingExistingColumns { get; set; } = new List<string>();
+        public List<int> MatchingCsvRowNumbers { get; set; } = new List<int>();
+        public bool HasExistingRowMatch => MatchingCsvRowNumbers.Count > 0;
+        public int FirstMatchingRowNumber => MatchingCsvRowNumbers.Count > 0 ? MatchingCsvRowNumbers[0] : -1;
+        public bool HasValueChangesInMatchedRow { get; set; }
+        public string MatchedByDescription { get; set; }
+        public List<string> ChangedColumnSummaries { get; set; } = new List<string>();
+        public int RowLabelOnlyMatchRowNumber { get; set; } = -1;
+        public string RowLabelOnlyExistingKeyValue { get; set; }
         public string ErrorMessage { get; set; }
     }
 }

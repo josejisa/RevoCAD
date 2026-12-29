@@ -457,7 +457,7 @@
                     <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,8">
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="195"/>
+                                <ColumnDefinition Width="220"/>
                                 <ColumnDefinition Width="10"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="10"/>
@@ -479,7 +479,7 @@
                                       Style="{StaticResource MinimalComboBoxStyle}"
                                       SelectionChanged="ExportModeCombo_SelectionChanged">
                                 <ComboBoxItem Content="Create New CSV" Tag="New" IsSelected="True"/>
-                                <ComboBoxItem Content="Append to Existing CSV" Tag="Append"/>
+                                <ComboBoxItem Content="Update / Append Existing CSV" Tag="Append"/>
                             </ComboBox>
 
                             <TextBox x:Name="FilePathBox" Grid.Row="1" Grid.Column="2" Height="28"
