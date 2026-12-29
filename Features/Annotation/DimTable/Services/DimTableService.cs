@@ -8,6 +8,7 @@ using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.GraphicsInterface;
 using RevoCAD.Models;
+using DbViewport = Autodesk.AutoCAD.DatabaseServices.Viewport;
 
 namespace RevoCAD.Services
 {
@@ -193,7 +194,7 @@ namespace RevoCAD.Services
                                 if (seen.Add(sel.ObjectId))
                                     result.Add(sel.ObjectId);
                             }
-                            else if (obj is Viewport vp && vp.Number > 1)
+                            else if (obj is DbViewport vp && vp.Number > 1)
                             {
                                 ExtractDimensionsInViewport(doc.Database, tr, vp, seen, result);
                             }
@@ -210,7 +211,7 @@ namespace RevoCAD.Services
                 var opts = new PromptEntityOptions($"\nSelect dimension #{nextIndex} (or click a Viewport) [SwitchSpace] (Enter/Esc to finish): ");
                 opts.SetRejectMessage("\nSelect a Dimension or a Viewport border.");
                 opts.AddAllowedClass(typeof(Dimension), false);
-                opts.AddAllowedClass(typeof(Viewport), false);
+                opts.AddAllowedClass(typeof(DbViewport), false);
                 opts.Keywords.Add("SwitchSpace", "SWitch", "SwitchSpace");
                 opts.AllowNone = true;
 
@@ -227,7 +228,7 @@ namespace RevoCAD.Services
                 using (Transaction tr = doc.TransactionManager.StartTransaction())
                 {
                     DBObject picked = tr.GetObject(per.ObjectId, OpenMode.ForRead, false);
-                    if (picked is Viewport vp && vp.Number > 1)
+                    if (picked is DbViewport vp && vp.Number > 1)
                     {
                         tr.Commit();
                         ActivateViewport(doc, vp.Number);
@@ -269,7 +270,7 @@ namespace RevoCAD.Services
         private static void ExtractDimensionsInViewport(
             Database db,
             Transaction tr,
-            Viewport vp,
+            DbViewport vp,
             HashSet<ObjectId> seen,
             List<ObjectId> result)
         {
