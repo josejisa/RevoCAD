@@ -152,17 +152,86 @@ namespace RevoCAD.Services
 
                 check.ExactMatch = check.NewColumnsAddedAtEnd.Count == 0 && check.MissingExistingColumns.Count == 0;
 
-                // Detect existing rows matching Row Name and/or Lookup Key to avoid creating duplicate rows
+                // Detect whether column 1 in the CSV is a separate primary lookup key column (e.g. DN##length##inches)
+                var nonKeyNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if (activeColumns != null)
+                {
+                    foreach (RevitLookupColumnItem col in activeColumns)
+                    {
+                        if (!col.IsLookupKey && !string.IsNullOrWhiteSpace(col.ParameterName))
+                            nonKeyNames.Add(col.ParameterName.Trim());
+                    }
+                }
+
+                string col1Header = headers[1].Trim();
+                ParseCsvParameterHeader(col1Header, out string col1Name, out string col1Type, out string col1Unit);
+                if (!string.IsNullOrWhiteSpace(col1Name) && !nonKeyNames.Contains(col1Name))
+                {
+                    check.CsvHasSeparateLookupKey = true;
+                    check.DetectedLookupKeyHeader = col1Header;
+                    check.DetectedLookupKeyName = col1Name;
+                    check.DetectedLookupKeyType = col1Type;
+                    check.DetectedLookupKeyUnit = col1Unit;
+                }
+                else
+                {
+                    check.CsvHasSeparateLookupKey = false;
+                    check.DetectedLookupKeyHeader = string.Empty;
+                }
+
+                int summaryKeyColIdx = -1;
+                string summaryKeyColName = string.Empty;
+                if (check.CsvHasSeparateLookupKey)
+                {
+                    summaryKeyColIdx = 1;
+                    summaryKeyColName = check.DetectedLookupKeyName;
+                }
+                else if (lookupKeyColumn != null && headerIndexByName.TryGetValue(lookupKeyColumn.CsvHeader, out int foundKeyCol))
+                {
+                    summaryKeyColIdx = foundKeyCol;
+                    summaryKeyColName = lookupKeyColumn.ParameterName;
+                }
+
+                for (int r = 1; r < existingRows.Count; r++)
+                {
+                    List<string> row = existingRows[r];
+                    string lbl = row.Count > 0 ? (row[0] ?? string.Empty).Trim() : string.Empty;
+                    string kval = summaryKeyColIdx > 0 && summaryKeyColIdx < row.Count
+                        ? (row[summaryKeyColIdx] ?? string.Empty).Trim()
+                        : string.Empty;
+
+                    string display;
+                    if (!string.IsNullOrEmpty(lbl) && !string.IsNullOrEmpty(kval))
+                        display = $"{lbl}  ({summaryKeyColName} = {kval})  [Row {r + 1}]";
+                    else if (!string.IsNullOrEmpty(lbl))
+                        display = $"{lbl}  [Row {r + 1}]";
+                    else if (!string.IsNullOrEmpty(kval))
+                        display = $"(Blank)  ({summaryKeyColName} = {kval})  [Row {r + 1}]";
+                    else
+                        display = $"(Empty Row)  [Row {r + 1}]";
+
+                    check.ExistingRowSummaries.Add(new RevitLookupExistingRowSummary
+                    {
+                        CsvRowNumber = r + 1,
+                        RowLabel = lbl,
+                        LookupKeyValue = kval,
+                        DisplayText = display
+                    });
+                }
+
+                // Detect existing rows matching Principal Row Name and/or Lookup Key to avoid creating duplicate rows
                 List<int> matchIndices = FindMatchingRowIndices(
                     existingRows,
                     headerIndexByName,
                     rowLabel,
                     lookupKeyColumn,
                     out string matchedBy,
+                    out bool matchedPrincipalDiffKey,
                     out int labelOnlyIdx,
                     out string labelOnlyKeyVal);
 
                 check.MatchedByDescription = matchedBy;
+                check.MatchedByPrincipalWithDifferentKey = matchedPrincipalDiffKey;
                 check.RowLabelOnlyMatchRowNumber = labelOnlyIdx > 0 ? labelOnlyIdx + 1 : -1;
                 check.RowLabelOnlyExistingKeyValue = labelOnlyKeyVal;
 
@@ -290,6 +359,7 @@ namespace RevoCAD.Services
                 lookupKeyColumn,
                 out _,
                 out _,
+                out _,
                 out _);
 
             var valueByHeader = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -355,17 +425,37 @@ namespace RevoCAD.Services
             File.WriteAllLines(filePath, outputLines, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         }
 
+        private static void ParseCsvParameterHeader(string header, out string name, out string dataType, out string unit)
+        {
+            name = string.Empty;
+            dataType = "other";
+            unit = string.Empty;
+
+            if (string.IsNullOrWhiteSpace(header)) return;
+            string[] parts = header.Split(new[] { "##" }, StringSplitOptions.None);
+            name = parts.Length > 0 ? parts[0].Trim() : string.Empty;
+            if (parts.Length > 1 && !string.IsNullOrWhiteSpace(parts[1]))
+                dataType = parts[1].Trim().ToLowerInvariant();
+            if (parts.Length > 2)
+                unit = parts[2].Trim().ToLowerInvariant();
+        }
+
         private static List<int> FindMatchingRowIndices(
             List<List<string>> existingRows,
             Dictionary<string, int> headerIndexByName,
             string rowLabel,
             RevitLookupColumnItem lookupKeyColumn,
             out string matchedByDescription,
+            out bool matchedByPrincipalWithDifferentKey,
             out int labelOnlyMatchIdx,
             out string labelOnlyExistingKeyValue)
         {
-            var matches = new List<int>();
+            var exactMatches = new List<int>();
+            var labelMatches = new List<int>();
+            var keyMatches = new List<int>();
+
             matchedByDescription = string.Empty;
+            matchedByPrincipalWithDifferentKey = false;
             labelOnlyMatchIdx = -1;
             labelOnlyExistingKeyValue = string.Empty;
 
@@ -384,14 +474,7 @@ namespace RevoCAD.Services
             bool hasKey = lookupColIdx > 0 && !string.IsNullOrEmpty(targetKeyVal);
 
             if (!hasLabel && !hasKey)
-                return matches;
-
-            if (hasLabel && hasKey)
-                matchedByDescription = $"Row Name '{targetLabel}' & {lookupKeyColumn.ParameterName} = '{targetKeyVal}'";
-            else if (hasLabel)
-                matchedByDescription = $"Row Name '{targetLabel}'";
-            else
-                matchedByDescription = $"{lookupKeyColumn.ParameterName} = '{targetKeyVal}'";
+                return exactMatches;
 
             for (int r = 1; r < existingRows.Count; r++)
             {
@@ -400,29 +483,56 @@ namespace RevoCAD.Services
                 bool labelMatch = hasLabel && string.Equals(existingLabel, targetLabel, StringComparison.OrdinalIgnoreCase);
                 bool keyMatch = hasKey && row.Count > lookupColIdx && ValuesEquivalent(row[lookupColIdx], targetKeyVal);
 
-                if (hasLabel && hasKey)
-                {
-                    if (labelMatch && keyMatch)
-                        matches.Add(r);
-                    else if (labelMatch && labelOnlyMatchIdx < 0)
-                    {
-                        labelOnlyMatchIdx = r;
-                        labelOnlyExistingKeyValue = row.Count > lookupColIdx ? (row[lookupColIdx] ?? string.Empty).Trim() : string.Empty;
-                    }
-                }
-                else if (hasLabel)
-                {
-                    if (labelMatch)
-                        matches.Add(r);
-                }
-                else
-                {
-                    if (keyMatch)
-                        matches.Add(r);
-                }
+                if (labelMatch)
+                    labelMatches.Add(r);
+                if (keyMatch)
+                    keyMatches.Add(r);
+                if (labelMatch && keyMatch)
+                    exactMatches.Add(r);
             }
 
-            return matches;
+            if (hasLabel && hasKey)
+            {
+                if (exactMatches.Count > 0)
+                {
+                    matchedByDescription = $"Row Name '{targetLabel}' & {lookupKeyColumn.ParameterName} = '{targetKeyVal}'";
+                    return exactMatches;
+                }
+
+                // Principal value (Row Name) takes priority when unique in the CSV so changing Key Value updates instead of duplicating
+                if (labelMatches.Count == 1)
+                {
+                    int idx = labelMatches[0];
+                    matchedByPrincipalWithDifferentKey = true;
+                    matchedByDescription = $"Principal Row Name '{targetLabel}'";
+                    labelOnlyMatchIdx = idx;
+                    labelOnlyExistingKeyValue = existingRows[idx].Count > lookupColIdx
+                        ? (existingRows[idx][lookupColIdx] ?? string.Empty).Trim()
+                        : string.Empty;
+                    return labelMatches;
+                }
+
+                if (labelMatches.Count > 1)
+                {
+                    int idx = labelMatches[0];
+                    labelOnlyMatchIdx = idx;
+                    labelOnlyExistingKeyValue = existingRows[idx].Count > lookupColIdx
+                        ? (existingRows[idx][lookupColIdx] ?? string.Empty).Trim()
+                        : string.Empty;
+                }
+
+                matchedByDescription = $"Row Name '{targetLabel}' & {lookupKeyColumn.ParameterName} = '{targetKeyVal}'";
+                return exactMatches;
+            }
+
+            if (hasLabel)
+            {
+                matchedByDescription = $"Row Name '{targetLabel}'";
+                return labelMatches;
+            }
+
+            matchedByDescription = $"{lookupKeyColumn.ParameterName} = '{targetKeyVal}'";
+            return keyMatches;
         }
 
         private static bool ValuesEquivalent(string a, string b)

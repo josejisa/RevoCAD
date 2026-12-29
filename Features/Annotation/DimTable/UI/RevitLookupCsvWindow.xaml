@@ -6,9 +6,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="RevoCAD - Export Revit Lookup CSV"
         Width="960"
-        Height="770"
+        Height="790"
         MinWidth="860"
-        MinHeight="660"
+        MinHeight="680"
         WindowStyle="None"
         AllowsTransparency="True"
         ResizeMode="CanResizeWithGrip"
@@ -383,11 +383,27 @@
                     <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,8">
                         <StackPanel>
                             <Grid Margin="0,0,0,8">
-                                <TextBlock Text="Revit Lookup Row &amp; Key Setup"
-                                           FontSize="{DynamicResource RevoTypography_Size_Section}"
-                                           FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
-                                           Foreground="{DynamicResource RevoTheme_Text_333333}"
-                                           VerticalAlignment="Center"/>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Revit Lookup Row &amp; Key Setup"
+                                               FontSize="{DynamicResource RevoTypography_Size_Section}"
+                                               FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                               Foreground="{DynamicResource RevoTheme_Text_333333}"
+                                               VerticalAlignment="Center"/>
+                                    <Border x:Name="KeySchemaLockBadge"
+                                            Visibility="Collapsed"
+                                            Margin="10,0,0,0"
+                                            Padding="8,2"
+                                            CornerRadius="4"
+                                            Background="{DynamicResource RevoTheme_Settings_InfoSurface}"
+                                            BorderBrush="{DynamicResource RevoTheme_Settings_SelectedBorder}"
+                                            BorderThickness="1">
+                                        <TextBlock x:Name="KeySchemaLockBadgeText"
+                                                   FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                                   FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                                   Foreground="{DynamicResource RevoTheme_Settings_AccentText}"
+                                                   Text="Key schema locked to CSV"/>
+                                    </Border>
+                                </StackPanel>
                                 <CheckBox x:Name="IncludeLookupKeyCheckBox"
                                           HorizontalAlignment="Right"
                                           VerticalAlignment="Center"
@@ -396,6 +412,26 @@
                                           Checked="KeyConfig_Changed"
                                           Unchecked="KeyConfig_Changed"
                                           Foreground="{DynamicResource RevoTheme_Text_333333}"/>
+                            </Grid>
+
+                            <Grid x:Name="ExistingRowSelectorPanel" Visibility="Collapsed" Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="Existing CSV Row (Principal):"
+                                           VerticalAlignment="Center"
+                                           FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                           FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                           Foreground="{DynamicResource RevoTheme_Text_3F3F3F}"/>
+                                <ComboBox x:Name="ExistingRowCombo"
+                                          Grid.Column="2"
+                                          Height="28"
+                                          Style="{StaticResource MinimalComboBoxStyle}"
+                                          SelectionChanged="ExistingRowCombo_SelectionChanged"
+                                          ToolTip="Pick an existing row from the CSV to update it, or choose '+ New Row (Append below)' and enter a new Row Name."/>
                             </Grid>
 
                             <Grid>
@@ -434,11 +470,11 @@
                                 <TextBox x:Name="RowLabelBox" Grid.Row="1" Grid.Column="0"
                                          Height="28" Style="{StaticResource RevoInputTextBoxStyle}"
                                          Text="" TextChanged="KeyConfig_Changed"
-                                         ToolTip="Optional description for Column A (Revit leaves Column A header blank)."/>
+                                         ToolTip="Principal Row Name for Column A (e.g. LB15MT). Must match an existing row to update it, or enter a new name to append."/>
                                 <TextBox x:Name="LookupKeyNameBox" Grid.Row="1" Grid.Column="2"
                                          Height="28" Style="{StaticResource RevoInputTextBoxStyle}"
                                          Text="DN" TextChanged="KeyConfig_Changed"
-                                         ToolTip="Lookup key parameter name (e.g. DN, ND, Size)."/>
+                                         ToolTip="Lookup key parameter name (e.g. DN, ND, Size). Locked when updating an existing CSV."/>
                                 <ComboBox x:Name="LookupKeyTypeCombo" Grid.Row="1" Grid.Column="4"
                                           Height="28" Style="{StaticResource MinimalComboBoxStyle}"
                                           SelectionChanged="LookupKeyTypeCombo_SelectionChanged"/>

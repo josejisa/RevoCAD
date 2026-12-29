@@ -19,6 +19,9 @@ namespace RevoCAD.UI
         private readonly ObservableCollection<RevitLookupColumnItem> columns = new ObservableCollection<RevitLookupColumnItem>();
         private readonly string defaultFileName;
         private bool initializing = true;
+        private bool syncingExistingRowCombo;
+        private bool isSchemaLockedToCsv;
+        private string loadedCsvKeySignature;
         private RevitLookupCsvSchemaCheck lastSchemaCheck;
 
         public RevitLookupCsvWindow(string drawingName, IList<DimTableRowItem> tableRows)
@@ -63,6 +66,18 @@ namespace RevoCAD.UI
                 LookupKeyUnitCombo.SelectedIndex = 0;
         }
 
+        private void ApplyKeyEnabledState()
+        {
+            bool includeKey = IncludeLookupKeyCheckBox?.IsChecked == true;
+            if (IncludeLookupKeyCheckBox != null)
+                IncludeLookupKeyCheckBox.IsEnabled = !isSchemaLockedToCsv;
+
+            if (LookupKeyNameBox != null) LookupKeyNameBox.IsEnabled = includeKey && !isSchemaLockedToCsv;
+            if (LookupKeyTypeCombo != null) LookupKeyTypeCombo.IsEnabled = includeKey && !isSchemaLockedToCsv;
+            if (LookupKeyUnitCombo != null) LookupKeyUnitCombo.IsEnabled = includeKey && !isSchemaLockedToCsv;
+            if (LookupKeyValueBox != null) LookupKeyValueBox.IsEnabled = includeKey;
+        }
+
         private void LookupKeyTypeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (initializing) return;
@@ -74,12 +89,46 @@ namespace RevoCAD.UI
         private void KeyConfig_Changed(object sender, EventArgs e)
         {
             if (initializing) return;
+            ApplyKeyEnabledState();
+            RefreshPreviewAndSchema();
+        }
 
-            bool includeKey = IncludeLookupKeyCheckBox?.IsChecked == true;
-            if (LookupKeyNameBox != null) LookupKeyNameBox.IsEnabled = includeKey;
-            if (LookupKeyTypeCombo != null) LookupKeyTypeCombo.IsEnabled = includeKey;
-            if (LookupKeyUnitCombo != null) LookupKeyUnitCombo.IsEnabled = includeKey;
-            if (LookupKeyValueBox != null) LookupKeyValueBox.IsEnabled = includeKey;
+        private void ExistingRowCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (initializing || syncingExistingRowCombo) return;
+
+            var summary = ExistingRowCombo?.SelectedItem as RevitLookupExistingRowSummary;
+            initializing = true;
+            try
+            {
+                if (summary != null)
+                {
+                    if (RowLabelBox != null)
+                        RowLabelBox.Text = summary.RowLabel ?? string.Empty;
+                    if (LookupKeyValueBox != null && LookupKeyValueBox.IsEnabled && !string.IsNullOrEmpty(summary.LookupKeyValue))
+                        LookupKeyValueBox.Text = summary.LookupKeyValue;
+                }
+                else
+                {
+                    // Switching back to "+ New Row": clear Row Name only if it still matches an existing row
+                    string current = (RowLabelBox?.Text ?? string.Empty).Trim();
+                    if (!string.IsNullOrEmpty(current) && lastSchemaCheck?.ExistingRowSummaries != null)
+                    {
+                        foreach (RevitLookupExistingRowSummary item in lastSchemaCheck.ExistingRowSummaries)
+                        {
+                            if (string.Equals(item.RowLabel, current, StringComparison.OrdinalIgnoreCase))
+                            {
+                                RowLabelBox.Text = string.Empty;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                initializing = false;
+            }
 
             RefreshPreviewAndSchema();
         }
@@ -87,12 +136,14 @@ namespace RevoCAD.UI
         private void ExportModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (initializing) return;
+            loadedCsvKeySignature = null;
             RefreshPreviewAndSchema();
         }
 
         private void FilePathBox_TextChanged(object sender, TextChangedEventArgs e)
         {
             if (initializing) return;
+            loadedCsvKeySignature = null;
             RefreshPreviewAndSchema();
         }
 
@@ -165,8 +216,175 @@ namespace RevoCAD.UI
             return list;
         }
 
+        private void SyncCsvSchemaAndRowsIfNeeded(string path)
+        {
+            if (!IsAppendMode || string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                loadedCsvKeySignature = null;
+                isSchemaLockedToCsv = false;
+                if (KeySchemaLockBadge != null) KeySchemaLockBadge.Visibility = WpfVisibility.Collapsed;
+                if (ExistingRowSelectorPanel != null) ExistingRowSelectorPanel.Visibility = WpfVisibility.Collapsed;
+                ApplyKeyEnabledState();
+                return;
+            }
+
+            string sig;
+            try
+            {
+                sig = path + "|" + File.GetLastWriteTimeUtc(path).Ticks;
+            }
+            catch (Exception)
+            {
+                sig = path;
+            }
+
+            if (string.Equals(loadedCsvKeySignature, sig, StringComparison.Ordinal))
+                return;
+
+            RevitLookupCsvSchemaCheck preCheck = RevitLookupCsvService.InspectExistingCsv(
+                path,
+                BuildExportColumnsList(),
+                RowLabelBox?.Text,
+                GetActiveLookupKeyColumn());
+
+            if (!preCheck.IsValid)
+            {
+                loadedCsvKeySignature = null;
+                isSchemaLockedToCsv = false;
+                if (KeySchemaLockBadge != null) KeySchemaLockBadge.Visibility = WpfVisibility.Collapsed;
+                if (ExistingRowSelectorPanel != null) ExistingRowSelectorPanel.Visibility = WpfVisibility.Collapsed;
+                ApplyKeyEnabledState();
+                return;
+            }
+
+            loadedCsvKeySignature = sig;
+            initializing = true;
+            try
+            {
+                isSchemaLockedToCsv = true;
+                if (preCheck.CsvHasSeparateLookupKey)
+                {
+                    if (IncludeLookupKeyCheckBox != null)
+                        IncludeLookupKeyCheckBox.IsChecked = true;
+                    if (LookupKeyNameBox != null)
+                        LookupKeyNameBox.Text = preCheck.DetectedLookupKeyName;
+
+                    string targetType = string.IsNullOrWhiteSpace(preCheck.DetectedLookupKeyType) ? "other" : preCheck.DetectedLookupKeyType;
+                    SelectComboItemCaseInsensitive(LookupKeyTypeCombo, targetType, "other");
+                    RefreshKeyUnitCombo(Convert.ToString(LookupKeyTypeCombo?.SelectedItem) ?? targetType);
+                    SelectComboItemCaseInsensitive(LookupKeyUnitCombo, preCheck.DetectedLookupKeyUnit, null);
+
+                    if (KeySchemaLockBadge != null) KeySchemaLockBadge.Visibility = WpfVisibility.Visible;
+                    if (KeySchemaLockBadgeText != null) KeySchemaLockBadgeText.Text = $"Key locked: {preCheck.DetectedLookupKeyHeader}";
+                }
+                else
+                {
+                    if (IncludeLookupKeyCheckBox != null)
+                        IncludeLookupKeyCheckBox.IsChecked = false;
+                    if (KeySchemaLockBadge != null) KeySchemaLockBadge.Visibility = WpfVisibility.Visible;
+                    if (KeySchemaLockBadgeText != null) KeySchemaLockBadgeText.Text = "No key column in CSV (locked)";
+                }
+
+                if (ExistingRowCombo != null)
+                {
+                    ExistingRowCombo.Items.Clear();
+                    ExistingRowCombo.Items.Add("+ New Row (Append below)");
+                    foreach (RevitLookupExistingRowSummary summary in preCheck.ExistingRowSummaries)
+                        ExistingRowCombo.Items.Add(summary);
+                    ExistingRowCombo.SelectedIndex = 0;
+                }
+
+                if (ExistingRowSelectorPanel != null)
+                    ExistingRowSelectorPanel.Visibility = preCheck.ExistingRowSummaries.Count > 0
+                        ? WpfVisibility.Visible
+                        : WpfVisibility.Collapsed;
+
+                ApplyKeyEnabledState();
+            }
+            finally
+            {
+                initializing = false;
+            }
+        }
+
+        private static void SelectComboItemCaseInsensitive(ComboBox combo, string target, string fallback)
+        {
+            if (combo == null || combo.Items.Count == 0) return;
+
+            if (!string.IsNullOrEmpty(target))
+            {
+                foreach (object item in combo.Items)
+                {
+                    if (string.Equals(Convert.ToString(item), target, StringComparison.OrdinalIgnoreCase))
+                    {
+                        combo.SelectedItem = item;
+                        return;
+                    }
+                }
+            }
+
+            if (!string.IsNullOrEmpty(fallback))
+            {
+                foreach (object item in combo.Items)
+                {
+                    if (string.Equals(Convert.ToString(item), fallback, StringComparison.OrdinalIgnoreCase))
+                    {
+                        combo.SelectedItem = item;
+                        return;
+                    }
+                }
+            }
+
+            combo.SelectedIndex = 0;
+        }
+
+        private void SyncExistingRowComboSelection(string rowLabel)
+        {
+            if (ExistingRowCombo == null || ExistingRowCombo.Items.Count == 0) return;
+
+            syncingExistingRowCombo = true;
+            try
+            {
+                string target = (rowLabel ?? string.Empty).Trim();
+                int matchedRowNum = lastSchemaCheck?.HasExistingRowMatch == true
+                    ? lastSchemaCheck.FirstMatchingRowNumber
+                    : -1;
+
+                object bestItem = ExistingRowCombo.Items[0];
+                if (!string.IsNullOrEmpty(target))
+                {
+                    for (int i = 1; i < ExistingRowCombo.Items.Count; i++)
+                    {
+                        var s = ExistingRowCombo.Items[i] as RevitLookupExistingRowSummary;
+                        if (s == null) continue;
+                        if (matchedRowNum > 0 && s.CsvRowNumber == matchedRowNum &&
+                            string.Equals(s.RowLabel, target, StringComparison.OrdinalIgnoreCase))
+                        {
+                            bestItem = s;
+                            break;
+                        }
+                        if (string.Equals(s.RowLabel, target, StringComparison.OrdinalIgnoreCase))
+                        {
+                            bestItem = s;
+                            break;
+                        }
+                    }
+                }
+
+                if (!Equals(ExistingRowCombo.SelectedItem, bestItem))
+                    ExistingRowCombo.SelectedItem = bestItem;
+            }
+            finally
+            {
+                syncingExistingRowCombo = false;
+            }
+        }
+
         private void RefreshPreviewAndSchema()
         {
+            string path = FilePathBox?.Text?.Trim();
+            SyncCsvSchemaAndRowsIfNeeded(path);
+
             List<RevitLookupColumnItem> exportCols = BuildExportColumnsList();
             string rowLabel = RowLabelBox?.Text ?? string.Empty;
 
@@ -177,6 +395,7 @@ namespace RevoCAD.UI
                 ColumnCountText.Text = $"RevoCAD · {exportCols.Count} Revit parameter column(s)";
 
             UpdateSchemaBanner(exportCols, rowLabel);
+            SyncExistingRowComboSelection(rowLabel);
 
             if (ExportButton != null)
             {
@@ -213,7 +432,7 @@ namespace RevoCAD.UI
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
             {
                 SchemaBanner.Visibility = WpfVisibility.Visible;
-                SchemaBannerText.Text = "Select an existing Revit Lookup .csv file to check column alignment and update/append this row.";
+                SchemaBannerText.Text = "Select an existing Revit Lookup .csv file to detect its Key schema, load existing Row Names, and update or append rows.";
                 lastSchemaCheck = null;
                 return;
             }
@@ -231,7 +450,12 @@ namespace RevoCAD.UI
 
             if (lastSchemaCheck.HasExistingRowMatch)
             {
-                if (!lastSchemaCheck.HasValueChangesInMatchedRow)
+                if (lastSchemaCheck.MatchedByPrincipalWithDifferentKey)
+                {
+                    string newKey = LookupKeyValueBox?.Text?.Trim();
+                    parts.Add($"Principal Row Name '{(rowLabel ?? string.Empty).Trim()}' matched CSV row {lastSchemaCheck.FirstMatchingRowNumber} (existing key '{lastSchemaCheck.RowLabelOnlyExistingKeyValue}', new key '{newKey}'). Row {lastSchemaCheck.FirstMatchingRowNumber} will be updated in place (to add a new row instead, enter a new Row Name).");
+                }
+                else if (!lastSchemaCheck.HasValueChangesInMatchedRow)
                 {
                     parts.Add($"Duplicate detected: {lastSchemaCheck.MatchedByDescription} already exists at CSV row {lastSchemaCheck.FirstMatchingRowNumber} with identical values. Exporting will update row {lastSchemaCheck.FirstMatchingRowNumber} in place (no duplicate row will be added).");
                 }
@@ -254,11 +478,11 @@ namespace RevoCAD.UI
             else if (lastSchemaCheck.RowLabelOnlyMatchRowNumber > 0)
             {
                 string currentKey = LookupKeyValueBox?.Text?.Trim();
-                parts.Add($"Row Name '{(rowLabel ?? string.Empty).Trim()}' already exists at CSV row {lastSchemaCheck.RowLabelOnlyMatchRowNumber} (key '{lastSchemaCheck.RowLabelOnlyExistingKeyValue}'), while current key is '{currentKey}'. Exporting will append a new row below.");
+                parts.Add($"Row Name '{(rowLabel ?? string.Empty).Trim()}' appears multiple times in CSV (row {lastSchemaCheck.RowLabelOnlyMatchRowNumber}, key '{lastSchemaCheck.RowLabelOnlyExistingKeyValue}'), while current key is '{currentKey}'. Exporting will append a new row below.");
             }
             else if (lastSchemaCheck.ExactMatch)
             {
-                parts.Add($"Exact column match ({lastSchemaCheck.ExistingRowCount} existing row(s)). No duplicate found — new row will be appended cleanly below.");
+                parts.Add($"Exact column match ({lastSchemaCheck.ExistingRowCount} existing row(s)). Pick an existing Row Name above to update, or type a new Row Name to append below.");
             }
 
             if (!lastSchemaCheck.ExactMatch)

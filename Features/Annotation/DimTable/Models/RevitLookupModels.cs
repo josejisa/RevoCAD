@@ -128,6 +128,16 @@ namespace RevoCAD.Models
         }
     }
 
+    public sealed class RevitLookupExistingRowSummary
+    {
+        public int CsvRowNumber { get; set; }
+        public string RowLabel { get; set; }
+        public string LookupKeyValue { get; set; }
+        public string DisplayText { get; set; }
+
+        public override string ToString() => DisplayText ?? RowLabel ?? string.Empty;
+    }
+
     public sealed class RevitLookupCsvSchemaCheck
     {
         public bool FileExists { get; set; }
@@ -141,10 +151,17 @@ namespace RevoCAD.Models
         public bool HasExistingRowMatch => MatchingCsvRowNumbers.Count > 0;
         public int FirstMatchingRowNumber => MatchingCsvRowNumbers.Count > 0 ? MatchingCsvRowNumbers[0] : -1;
         public bool HasValueChangesInMatchedRow { get; set; }
+        public bool MatchedByPrincipalWithDifferentKey { get; set; }
         public string MatchedByDescription { get; set; }
         public List<string> ChangedColumnSummaries { get; set; } = new List<string>();
         public int RowLabelOnlyMatchRowNumber { get; set; } = -1;
         public string RowLabelOnlyExistingKeyValue { get; set; }
+        public bool CsvHasSeparateLookupKey { get; set; }
+        public string DetectedLookupKeyHeader { get; set; }
+        public string DetectedLookupKeyName { get; set; }
+        public string DetectedLookupKeyType { get; set; }
+        public string DetectedLookupKeyUnit { get; set; }
+        public List<RevitLookupExistingRowSummary> ExistingRowSummaries { get; set; } = new List<RevitLookupExistingRowSummary>();
         public string ErrorMessage { get; set; }
     }
 }
