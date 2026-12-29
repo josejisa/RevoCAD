@@ -390,12 +390,41 @@ namespace RevoCAD.Services
             catch (System.Exception) { }
         }
 
-        public static ObjectId PromptExistingTable(Document doc)
+        public static ObjectId GetFirstImpliedTable(Document doc)
+        {
+            if (doc == null) return ObjectId.Null;
+            PromptSelectionResult implied = doc.Editor.SelectImplied();
+            if (implied.Status != PromptStatus.OK || implied.Value == null)
+                return ObjectId.Null;
+
+            using (Transaction tr = doc.TransactionManager.StartTransaction())
+            {
+                foreach (SelectedObject sel in implied.Value)
+                {
+                    if (sel == null) continue;
+                    var table = tr.GetObject(sel.ObjectId, OpenMode.ForRead, false) as Table;
+                    if (table != null)
+                    {
+                        tr.Commit();
+                        return sel.ObjectId;
+                    }
+                }
+                tr.Commit();
+            }
+
+            return ObjectId.Null;
+        }
+
+        public static ObjectId PromptExistingTable(Document doc, string promptMessage = null)
         {
             if (doc == null) return ObjectId.Null;
             EnsurePaperSpaceIfInLayout(doc);
 
-            var opts = new PromptEntityOptions("\nSelect existing AutoCAD Table to update: ");
+            string msg = string.IsNullOrWhiteSpace(promptMessage)
+                ? "\nSelect existing AutoCAD Table to update: "
+                : promptMessage;
+
+            var opts = new PromptEntityOptions(msg);
             opts.SetRejectMessage("\nOnly AutoCAD Table objects are allowed.");
             opts.AddAllowedClass(typeof(Table), false);
 
@@ -432,6 +461,9 @@ namespace RevoCAD.Services
                 {
                     string varName = StripMText(table.Cells[r, 0].TextString);
                     string valStr = StripMText(table.Cells[r, 1].TextString);
+                    if (string.IsNullOrWhiteSpace(varName) && string.IsNullOrWhiteSpace(valStr))
+                        continue;
+
                     string unitStr = table.Columns.Count >= 3 ? StripMText(table.Cells[r, 2].TextString) : string.Empty;
                     string typeStr = table.Columns.Count >= 4 ? StripMText(table.Cells[r, 3].TextString) : string.Empty;
 

@@ -34,8 +34,31 @@ namespace RevoCAD.Commands
                 foreach (DimSelectionItem item in implied)
                     ids.Add(item.DimensionId);
 
-                List<DimTableRowItem> rows = DimTableService.LoadTableRows(doc, ids, "Auto");
-                var window = new DimTableWindow(doc, rows, ignoredCount);
+                List<DimTableRowItem> rows;
+                DimTableOptions detectedOptions = null;
+
+                if (ids.Count == 0)
+                {
+                    ObjectId impliedTable = DimTableService.GetFirstImpliedTable(doc);
+                    if (!impliedTable.IsNull)
+                    {
+                        rows = DimTableService.ReadExistingTableRows(doc, impliedTable, out detectedOptions);
+                        foreach (DimTableRowItem row in rows)
+                            row.SyncStatus = "Loaded from Table";
+                        if (ignoredCount > 0)
+                            ignoredCount--;
+                    }
+                    else
+                    {
+                        rows = new List<DimTableRowItem>();
+                    }
+                }
+                else
+                {
+                    rows = DimTableService.LoadTableRows(doc, ids, "Auto");
+                }
+
+                var window = new DimTableWindow(doc, rows, ignoredCount, detectedOptions);
                 AcadApp.ShowModalWindow(window);
             }
             catch (System.Exception ex)

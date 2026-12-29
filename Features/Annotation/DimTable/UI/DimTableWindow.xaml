@@ -785,9 +785,8 @@
                                     Width="118"
                                     Height="30"
                                     Margin="0,0,8,0"
-                                    IsEnabled="False"
                                     Style="{StaticResource RevoSecondaryButtonStyle}"
-                                    ToolTip="Export dimensions to a Revit Lookup Table (.csv)."
+                                    ToolTip="Export current rows or select an existing AutoCAD Table to export as a Revit Lookup Table (.csv)."
                                     Click="ExportCsvButton_Click"/>
                             <Button x:Name="InsertTableButton"
                                     Content="Insert Table"

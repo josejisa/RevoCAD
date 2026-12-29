@@ -24,7 +24,7 @@ namespace RevoCAD.UI
         private List<DimTableRowItem> existingTableRows = new List<DimTableRowItem>();
         private bool initializing = true;
 
-        public DimTableWindow(Document doc, IList<DimTableRowItem> initialRows, int ignoredNonDimensions)
+        public DimTableWindow(Document doc, IList<DimTableRowItem> initialRows, int ignoredNonDimensions, DimTableOptions initialOptions = null)
         {
             document = doc;
             initialIgnoredCount = ignoredNonDimensions;
@@ -46,6 +46,9 @@ namespace RevoCAD.UI
                 TextStyleComboBox.SelectedItem = current ?? styles[0];
             }
 
+            if (initialOptions != null)
+                ApplyDetectedOptions(initialOptions);
+
             if (initialRows != null)
             {
                 foreach (DimTableRowItem row in initialRows)
@@ -56,6 +59,18 @@ namespace RevoCAD.UI
             TablePreviewGrid.ItemsSource = rows;
             initializing = false;
             SyncColumnsAndSummary();
+        }
+
+        private void ApplyDetectedOptions(DimTableOptions detected)
+        {
+            if (detected == null) return;
+            if (!string.IsNullOrWhiteSpace(detected.TableTitle)) TableTitleBox.Text = detected.TableTitle;
+            if (!string.IsNullOrWhiteSpace(detected.VariableHeader)) VariableHeaderBox.Text = detected.VariableHeader;
+            if (!string.IsNullOrWhiteSpace(detected.ValueHeader)) ValueHeaderBox.Text = detected.ValueHeader;
+            ShowUnitCheckBox.IsChecked = detected.ShowUnitColumn;
+            ShowTypeCheckBox.IsChecked = detected.ShowTypeColumn;
+            if (detected.ShowUnitColumn && !string.IsNullOrWhiteSpace(detected.UnitHeader)) UnitHeaderBox.Text = detected.UnitHeader;
+            if (detected.ShowTypeColumn && !string.IsNullOrWhiteSpace(detected.TypeHeader)) TypeHeaderBox.Text = detected.TypeHeader;
         }
 
         private bool IsUpdateMode => !targetTableId.IsNull;
@@ -127,7 +142,7 @@ namespace RevoCAD.UI
 
             if (ExportCsvButton != null)
             {
-                ExportCsvButton.IsEnabled = rows.Count > 0;
+                ExportCsvButton.IsEnabled = true;
             }
 
             if (initialIgnoredCount > 0)
@@ -379,8 +394,52 @@ namespace RevoCAD.UI
         {
             if (rows.Count == 0)
             {
-                ShowDialogMessage("Export CSV", "Select or load at least one dimension row before exporting a Revit Lookup CSV.", RevoDialogType.Warning);
-                return;
+                if (document == null) return;
+
+                ObjectId selectedTable = ObjectId.Null;
+                List<DimTableRowItem> existing = null;
+                DimTableOptions detected = null;
+
+                Hide();
+                try
+                {
+                    selectedTable = DimTableService.PromptExistingTable(
+                        document,
+                        "\nSelect existing AutoCAD Table to export to CSV: ");
+
+                    if (!selectedTable.IsNull)
+                    {
+                        existing = DimTableService.ReadExistingTableRows(document, selectedTable, out detected);
+                        if (existing != null && existing.Count > 0)
+                        {
+                            initializing = true;
+                            ApplyDetectedOptions(detected);
+                            initializing = false;
+
+                            rows.Clear();
+                            foreach (DimTableRowItem item in existing)
+                            {
+                                item.SyncStatus = "Loaded from Table";
+                                rows.Add(item);
+                            }
+                        }
+                    }
+                }
+                finally
+                {
+                    Show();
+                    Activate();
+                    SyncColumnsAndSummary();
+                }
+
+                if (selectedTable.IsNull)
+                    return;
+
+                if (rows.Count == 0)
+                {
+                    ShowDialogMessage("Export CSV", "The selected AutoCAD Table has no dimension rows to export.", RevoDialogType.Warning);
+                    return;
+                }
             }
 
             TablePreviewGrid?.CommitEdit(DataGridEditingUnit.Cell, true);
