@@ -151,7 +151,8 @@ namespace RevoCAD.Services
         }
 
         /// <summary>
-        /// Supports selecting dimensions in Paper Space OR inside Layout Viewports (switching space on demand).
+        /// Supports selecting dimensions in Paper Space OR selecting Viewports directly in Layout
+        /// to extract all visible Model Space dimensions inside them, plus auto-switching Viewports in Pick in Order.
         /// </summary>
         public static List<ObjectId> PickDimensionsWithSpaceSupport(Document doc, IEnumerable<ObjectId> existingIds, bool pickInOrder)
         {
@@ -171,20 +172,33 @@ namespace RevoCAD.Services
 
             if (!pickInOrder)
             {
-                var filter = new SelectionFilter(new[] { new TypedValue((int)DxfCode.Start, "DIMENSION") });
+                var filter = new SelectionFilter(new[] { new TypedValue((int)DxfCode.Start, "DIMENSION,VIEWPORT") });
                 var opts = new PromptSelectionOptions
                 {
-                    MessageForAdding = "\nSelect dimensions (window/crossing, or activate a Viewport first): ",
+                    MessageForAdding = "\nSelect dimensions and/or Layout Viewports: ",
                     AllowDuplicates = false
                 };
 
                 PromptSelectionResult psr = ed.GetSelection(opts, filter);
                 if (psr.Status == PromptStatus.OK && psr.Value != null)
                 {
-                    foreach (SelectedObject sel in psr.Value)
+                    using (Transaction tr = doc.TransactionManager.StartTransaction())
                     {
-                        if (sel != null && seen.Add(sel.ObjectId))
-                            result.Add(sel.ObjectId);
+                        foreach (SelectedObject sel in psr.Value)
+                        {
+                            if (sel == null) continue;
+                            DBObject obj = tr.GetObject(sel.ObjectId, OpenMode.ForRead, false);
+                            if (obj is Dimension)
+                            {
+                                if (seen.Add(sel.ObjectId))
+                                    result.Add(sel.ObjectId);
+                            }
+                            else if (obj is Viewport vp && vp.Number > 1)
+                            {
+                                ExtractDimensionsInViewport(doc.Database, tr, vp, seen, result);
+                            }
+                        }
+                        tr.Commit();
                     }
                 }
                 return result;
@@ -193,9 +207,10 @@ namespace RevoCAD.Services
             while (true)
             {
                 int nextIndex = result.Count + 1;
-                var opts = new PromptEntityOptions($"\nSelect dimension #{nextIndex} [SwitchSpace] (Enter/Esc to finish): ");
-                opts.SetRejectMessage("\nOnly Dimension objects are allowed.");
+                var opts = new PromptEntityOptions($"\nSelect dimension #{nextIndex} (or click a Viewport) [SwitchSpace] (Enter/Esc to finish): ");
+                opts.SetRejectMessage("\nSelect a Dimension or a Viewport border.");
                 opts.AddAllowedClass(typeof(Dimension), false);
+                opts.AddAllowedClass(typeof(Viewport), false);
                 opts.Keywords.Add("SwitchSpace", "SWitch", "SwitchSpace");
                 opts.AllowNone = true;
 
@@ -209,6 +224,18 @@ namespace RevoCAD.Services
                 if (per.Status != PromptStatus.OK)
                     break;
 
+                using (Transaction tr = doc.TransactionManager.StartTransaction())
+                {
+                    DBObject picked = tr.GetObject(per.ObjectId, OpenMode.ForRead, false);
+                    if (picked is Viewport vp && vp.Number > 1)
+                    {
+                        tr.Commit();
+                        ActivateViewport(doc, vp.Number);
+                        continue;
+                    }
+                    tr.Commit();
+                }
+
                 if (seen.Add(per.ObjectId))
                 {
                     result.Add(per.ObjectId);
@@ -221,6 +248,83 @@ namespace RevoCAD.Services
             }
 
             return result;
+        }
+
+        private static void ActivateViewport(Document doc, int vpNumber)
+        {
+            try
+            {
+                if (!doc.Database.TileMode)
+                {
+                    doc.Editor.SwitchToModelSpace();
+                    Autodesk.AutoCAD.ApplicationServices.Application.SetSystemVariable("CVPORT", vpNumber);
+                }
+            }
+            catch (System.Exception ex)
+            {
+                doc.Editor.WriteMessage("\nUnable to activate viewport: " + ex.Message);
+            }
+        }
+
+        private static void ExtractDimensionsInViewport(
+            Database db,
+            Transaction tr,
+            Viewport vp,
+            HashSet<ObjectId> seen,
+            List<ObjectId> result)
+        {
+            if (vp.ViewHeight <= 0.0 || vp.Height <= 0.0 || vp.Width <= 0.0)
+                return;
+
+            double aspect = vp.Width / vp.Height;
+            double halfH = vp.ViewHeight * 0.5;
+            double halfW = halfH * aspect;
+            double minX = vp.ViewCenter.X - halfW;
+            double maxX = vp.ViewCenter.X + halfW;
+            double minY = vp.ViewCenter.Y - halfH;
+            double maxY = vp.ViewCenter.Y + halfH;
+
+            Matrix3d wcsToDcs = BuildWcsToDcsMatrix(vp);
+
+            var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+            var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
+
+            foreach (ObjectId id in ms)
+            {
+                if (id.IsNull || id.IsErased || seen.Contains(id)) continue;
+                var dim = tr.GetObject(id, OpenMode.ForRead, false) as Dimension;
+                if (dim == null || !dim.Visible) continue;
+
+                var layer = tr.GetObject(dim.LayerId, OpenMode.ForRead, false) as LayerTableRecord;
+                if (layer != null && (layer.IsOff || layer.IsFrozen)) continue;
+                if (vp.IsLayerFrozenInViewport(dim.LayerId)) continue;
+
+                Point3d ptDcs = dim.TextPosition.TransformBy(wcsToDcs);
+                if (ptDcs.X >= minX && ptDcs.X <= maxX && ptDcs.Y >= minY && ptDcs.Y <= maxY)
+                {
+                    if (seen.Add(id))
+                        result.Add(id);
+                }
+            }
+        }
+
+        private static Matrix3d BuildWcsToDcsMatrix(Viewport vp)
+        {
+            Vector3d zAxis = vp.ViewDirection.GetNormal();
+            Vector3d xAxis = Math.Abs(zAxis.DotProduct(Vector3d.ZAxis)) > 0.999999
+                ? (zAxis.Z >= 0 ? Vector3d.XAxis : -Vector3d.XAxis)
+                : Vector3d.ZAxis.CrossProduct(zAxis).GetNormal();
+            Vector3d yAxis = zAxis.CrossProduct(xAxis).GetNormal();
+
+            Matrix3d dcsToWcs = Matrix3d.AlignCoordinateSystem(
+                Point3d.Origin, Vector3d.XAxis, Vector3d.YAxis, Vector3d.ZAxis,
+                vp.ViewTarget, xAxis, yAxis, zAxis);
+
+            Matrix3d wcsToDcs = dcsToWcs.Inverse();
+            if (Math.Abs(vp.TwistAngle) > 1e-9)
+                wcsToDcs = Matrix3d.Rotation(vp.TwistAngle, Vector3d.ZAxis, Point3d.Origin) * wcsToDcs;
+
+            return wcsToDcs;
         }
 
         public static void ToggleLayoutViewportSpace(Document doc)
@@ -402,17 +506,15 @@ namespace RevoCAD.Services
             if (doc == null || rows == null || rows.Count == 0) return false;
 
             EnsurePaperSpaceIfInLayout(doc);
+            ComputeTableDimensions(doc.Database, rows, options, out double totalWidth, out double totalHeight, out double titleHeight, out double headerHeight);
 
-            using (Table previewTable = BuildTableEntity(doc.Database, Point3d.Origin, rows, options))
-            {
-                var jig = new TableTopLeftJig(previewTable);
-                PromptResult pr = doc.Editor.Drag(jig);
-                if (pr.Status != PromptStatus.OK)
-                    return false;
+            var jig = new TableTopLeftJig(totalWidth, totalHeight, titleHeight, headerHeight);
+            PromptResult pr = doc.Editor.Drag(jig);
+            if (pr.Status != PromptStatus.OK)
+                return false;
 
-                insertionPoint = jig.CurrentPoint;
-                return true;
-            }
+            insertionPoint = jig.CurrentPoint;
+            return true;
         }
 
         public static ObjectId CreateDimensionTable(
@@ -431,10 +533,17 @@ namespace RevoCAD.Services
             using (doc.LockDocument())
             using (Transaction tr = doc.TransactionManager.StartTransaction())
             {
-                Table table = BuildTableEntity(db, insertionPoint, rows, options);
+                var table = new Table();
+                table.SetDatabaseDefaults(db);
+                table.TableStyle = db.Tablestyle;
+                table.Position = insertionPoint;
+                table.FlowDirection = FlowDirection.TopToBottom;
+
                 var space = (BlockTableRecord)tr.GetObject(db.CurrentSpaceId, OpenMode.ForWrite);
                 createdId = space.AppendEntity(table);
                 tr.AddNewlyCreatedDBObject(table, true);
+
+                PopulateTableContents(db, table, rows, options);
                 table.GenerateLayout();
                 tr.Commit();
             }
@@ -472,6 +581,13 @@ namespace RevoCAD.Services
                 var table = tr.GetObject(tableId, OpenMode.ForWrite, false) as Table;
                 if (table != null)
                 {
+                    try
+                    {
+                        if (table.Rows.Count > 0 && table.Columns.Count > 1)
+                            table.UnmergeCells(CellRange.Create(table, 0, 0, 0, table.Columns.Count - 1));
+                    }
+                    catch (System.Exception) { }
+
                     PopulateTableContents(doc.Database, table, finalRows, options);
                     table.GenerateLayout();
                 }
@@ -479,16 +595,24 @@ namespace RevoCAD.Services
             }
         }
 
-        private static Table BuildTableEntity(Database db, Point3d position, IList<DimTableRowItem> rows, DimTableOptions options)
+        private static void ComputeTableDimensions(
+            Database db,
+            IList<DimTableRowItem> rows,
+            DimTableOptions options,
+            out double totalWidth,
+            out double totalHeight,
+            out double titleHeight,
+            out double headerHeight)
         {
-            var table = new Table
-            {
-                TableStyle = db.Tablestyle,
-                Position = position,
-                FlowDirection = FlowDirection.TopToBottom
-            };
-            PopulateTableContents(db, table, rows, options);
-            return table;
+            DwgTextStyleOption style = options?.TextStyle;
+            double th = style != null && style.TextSize > 0.001 ? style.TextSize : (db.Dimtxt > 0.001 ? db.Dimtxt : 0.125);
+            titleHeight = th * 2.3;
+            headerHeight = th * 2.0;
+            double dataHeight = th * 1.85;
+            totalHeight = titleHeight + headerHeight + (rows.Count * dataHeight);
+
+            int colCount = 2 + (options?.ShowUnitColumn == true ? 1 : 0) + (options?.ShowTypeColumn == true ? 1 : 0);
+            totalWidth = colCount * (th * 10.0);
         }
 
         private static void PopulateTableContents(Database db, Table table, IList<DimTableRowItem> rows, DimTableOptions options)
@@ -648,13 +772,18 @@ namespace RevoCAD.Services
 
         private sealed class TableTopLeftJig : DrawJig
         {
-            private readonly Table table;
+            private readonly double width;
+            private readonly double height;
+            private readonly double titleHeight;
+            private readonly double headerHeight;
             public Point3d CurrentPoint { get; private set; } = Point3d.Origin;
 
-            public TableTopLeftJig(Table table)
+            public TableTopLeftJig(double width, double height, double titleHeight, double headerHeight)
             {
-                this.table = table;
-                this.table.GenerateLayout();
+                this.width = width;
+                this.height = height;
+                this.titleHeight = titleHeight;
+                this.headerHeight = headerHeight;
             }
 
             protected override SamplerStatus Sampler(JigPrompts prompts)
@@ -671,14 +800,29 @@ namespace RevoCAD.Services
                     return SamplerStatus.NoChange;
 
                 CurrentPoint = ppr.Value;
-                table.Position = CurrentPoint;
                 return SamplerStatus.OK;
             }
 
             protected override bool WorldDraw(WorldDraw draw)
             {
                 if (draw == null) return false;
-                return draw.Geometry.Draw(table);
+                Point3d tl = CurrentPoint;
+                Point3d tr = new Point3d(tl.X + width, tl.Y, tl.Z);
+                Point3d br = new Point3d(tl.X + width, tl.Y - height, tl.Z);
+                Point3d bl = new Point3d(tl.X, tl.Y - height, tl.Z);
+
+                var pts = new Point3dCollection { tl, tr, br, bl, tl };
+                draw.Geometry.Polyline(pts, Vector3d.ZAxis, IntPtr.Zero);
+
+                Point3d t1 = new Point3d(tl.X, tl.Y - titleHeight, tl.Z);
+                Point3d t2 = new Point3d(tl.X + width, tl.Y - titleHeight, tl.Z);
+                draw.Geometry.WorldLine(t1, t2);
+
+                Point3d h1 = new Point3d(tl.X, tl.Y - titleHeight - headerHeight, tl.Z);
+                Point3d h2 = new Point3d(tl.X + width, tl.Y - titleHeight - headerHeight, tl.Z);
+                draw.Geometry.WorldLine(h1, h2);
+
+                return true;
             }
         }
     }
