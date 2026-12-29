@@ -15,6 +15,7 @@ using AcadApp = Autodesk.AutoCAD.ApplicationServices.Application;
 [assembly: CommandClass(typeof(BrandCommand))]
 [assembly: CommandClass(typeof(SettingsCommand))]
 [assembly: CommandClass(typeof(DimPrefixSuffixCommand))]
+[assembly: CommandClass(typeof(DimTableCommand))]
 
 namespace RevoCAD.App
 {
@@ -102,6 +103,12 @@ namespace RevoCAD.App
                 commandName: "REVODIMTEXT",
                 tooltip: "Add sequential or fixed prefixes and suffixes to dimensions without changing measured values.",
                 resourceName: "RevoCAD.Resources.icon_DimPrefixSuffix.png"));
+            annotationSource.Items.Add(CreatePushButton(
+                id: "cmdRevoCadDimTable",
+                text: "Dim\nTable",
+                commandName: "REVODIMTABLE",
+                tooltip: "Generate an AutoCAD dimension data table with bold headers from selected dimensions.",
+                resourceName: "RevoCAD.Resources.icon_DimTable.png"));
             tab.Panels.Add(annotationPanel);
         }
 
