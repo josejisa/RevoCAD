@@ -14,8 +14,9 @@ namespace RevoCAD.Services
 {
     public static class DimTableService
     {
-        private static readonly Regex MTextPrefixRegex = new Regex(@"^\{\\f[^;]*;(.*)\}$", RegexOptions.Compiled | RegexOptions.Singleline);
+        private static readonly Regex MTextPrefixRegex = new Regex(@"^\{\\[fF][^;]*;(.*)\}$", RegexOptions.Compiled | RegexOptions.Singleline);
         private static readonly Regex NaturalTokenRegex = new Regex(@"(\d+|\D+)", RegexOptions.Compiled);
+        private static readonly Regex StyleFractionRegex = new Regex(@"(\d+)\s*[-/]\s*(\d+)", RegexOptions.Compiled);
 
         public static List<DwgTextStyleOption> GetDrawingTextStyles(Document doc)
         {
@@ -35,7 +36,10 @@ namespace RevoCAD.Services
                         continue;
 
                     string typeFace = tsr.Font.TypeFace ?? string.Empty;
-                    double size = tsr.TextSize > 0.0 ? tsr.TextSize : (db.Dimtxt > 0.0 ? db.Dimtxt : 0.125);
+                    string shxFile = tsr.FileName ?? string.Empty;
+                    double size = tsr.TextSize > 0.0
+                        ? tsr.TextSize
+                        : (TryParseFractionHeight(tsr.Name, out double parsed) ? parsed : (db.Textsize > 0.0 ? db.Textsize : (db.Dimtxt > 0.0 ? db.Dimtxt : 0.125)));
                     bool isAnnotative = tsr.Annotative == AnnotativeStates.True;
 
                     result.Add(new DwgTextStyleOption
@@ -43,6 +47,7 @@ namespace RevoCAD.Services
                         StyleId = id,
                         Name = tsr.Name,
                         TypeFace = typeFace,
+                        ShxFileName = shxFile,
                         TextSize = size,
                         IsAnnotative = isAnnotative,
                         SupportsBoldMText = !string.IsNullOrWhiteSpace(typeFace)
@@ -53,6 +58,26 @@ namespace RevoCAD.Services
 
             result.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
             return result;
+        }
+
+        private static bool TryParseFractionHeight(string styleName, out double height)
+        {
+            height = 0.0;
+            if (string.IsNullOrWhiteSpace(styleName)) return false;
+            Match m = StyleFractionRegex.Match(styleName);
+            if (!m.Success) return false;
+            if (double.TryParse(m.Groups[1].Value, out double num) &&
+                double.TryParse(m.Groups[2].Value, out double den) &&
+                den > 0.0)
+            {
+                double val = num / den;
+                if (val > 0.001 && val < 10.0)
+                {
+                    height = val;
+                    return true;
+                }
+            }
+            return false;
         }
 
         public static string GetDrawingUnitLabel(Database db)
@@ -596,9 +621,12 @@ namespace RevoCAD.Services
 
                     PopulateTableContents(doc.Database, table, finalRows, options);
                     table.GenerateLayout();
+                    table.RecordGraphicsModified(true);
                 }
                 tr.Commit();
             }
+
+            doc.Editor.Regen();
         }
 
         private static void ComputeTableDimensions(
@@ -627,8 +655,10 @@ namespace RevoCAD.Services
             double th = style != null && style.TextSize > 0.001 ? style.TextSize : (db.Dimtxt > 0.001 ? db.Dimtxt : 0.125);
             ObjectId styleId = style != null && !style.StyleId.IsNull && !style.IsAnnotative ? style.StyleId : ObjectId.Null;
             bool useBoldMText = style != null && style.SupportsBoldMText;
-            bool useRegularMText = useBoldMText && style.IsAnnotative;
+            bool useRegularTtfMText = useBoldMText && style.IsAnnotative;
+            bool useShxMText = style != null && !style.SupportsBoldMText && style.IsAnnotative && !string.IsNullOrWhiteSpace(style.ShxFileName);
             string typeFace = style?.TypeFace ?? string.Empty;
+            string shxFile = style?.ShxFileName ?? string.Empty;
 
             var headers = new List<string>
             {
@@ -646,6 +676,26 @@ namespace RevoCAD.Services
             if (table.Rows.Count != rowCount || table.Columns.Count != colCount)
                 table.SetSize(rowCount, colCount);
 
+            double vMargin = Math.Min(0.06, th * 0.40);
+            double hMargin = Math.Min(0.06, th * 0.50);
+
+            // Prepare every cell in Row 0 before merging so no stale cell height clamps Row 0.
+            string titleText = string.IsNullOrWhiteSpace(options.TableTitle) ? "DIMENSION DATA" : options.TableTitle;
+            string formattedTitle = useBoldMText
+                ? FormatMText(typeFace, bold: true, titleText)
+                : (useShxMText ? FormatShxMText(shxFile, titleText) : titleText);
+
+            for (int c = 0; c < colCount; c++)
+            {
+                SetCellValueAndFormat(
+                    table.Cells[0, c],
+                    c == 0 ? formattedTitle : string.Empty,
+                    th * 1.15,
+                    vMargin,
+                    hMargin,
+                    styleId);
+            }
+
             if (colCount > 1)
             {
                 try
@@ -658,25 +708,21 @@ namespace RevoCAD.Services
                 }
             }
 
-            // Title Row (Row 0) - Bold
-            table.Rows[0].Height = th * 2.3;
-            string titleText = string.IsNullOrWhiteSpace(options.TableTitle) ? "DIMENSION DATA" : options.TableTitle;
-            SetCellValueAndFormat(
-                table.Cells[0, 0],
-                useBoldMText ? FormatMText(typeFace, bold: true, titleText) : titleText,
-                th * 1.15,
-                styleId);
-
             // Header Row (Row 1) - Bold
-            table.Rows[1].Height = th * 2.0;
             int[] maxChars = new int[colCount];
             for (int c = 0; c < colCount; c++)
             {
                 maxChars[c] = Math.Max(4, headers[c].Length);
+                string formattedHeader = useBoldMText
+                    ? FormatMText(typeFace, bold: true, headers[c])
+                    : (useShxMText ? FormatShxMText(shxFile, headers[c]) : headers[c]);
+
                 SetCellValueAndFormat(
                     table.Cells[1, c],
-                    useBoldMText ? FormatMText(typeFace, bold: true, headers[c]) : headers[c],
+                    formattedHeader,
                     th,
+                    vMargin,
+                    hMargin,
                     styleId);
             }
 
@@ -684,7 +730,6 @@ namespace RevoCAD.Services
             for (int r = 0; r < rows.Count; r++)
             {
                 int tableRow = r + 2;
-                table.Rows[tableRow].Height = th * 1.85;
                 DimTableRowItem item = rows[r];
 
                 var values = new List<string>
@@ -703,12 +748,27 @@ namespace RevoCAD.Services
                     if (cellVal.Length > maxChars[c])
                         maxChars[c] = cellVal.Length;
 
+                    string formattedCell = useRegularTtfMText
+                        ? FormatMText(typeFace, bold: false, cellVal)
+                        : (useShxMText ? FormatShxMText(shxFile, cellVal) : cellVal);
+
                     SetCellValueAndFormat(
                         table.Cells[tableRow, c],
-                        useRegularMText ? FormatMText(typeFace, bold: false, cellVal) : cellVal,
+                        formattedCell,
                         th,
+                        vMargin,
+                        hMargin,
                         styleId);
                 }
+            }
+
+            // Apply Row heights and Column widths AFTER all cell text heights and margins are updated
+            // so AutoCAD does not clamp shrinking rows against stale cell heights.
+            table.Rows[0].Height = th * 2.3;
+            table.Rows[1].Height = th * 2.0;
+            for (int r = 0; r < rows.Count; r++)
+            {
+                table.Rows[r + 2].Height = th * 1.85;
             }
 
             for (int c = 0; c < colCount; c++)
@@ -718,11 +778,29 @@ namespace RevoCAD.Services
             }
         }
 
-        private static void SetCellValueAndFormat(Cell cell, string text, double textHeight, ObjectId nonAnnotativeStyleId)
+        private static void SetCellValueAndFormat(
+            Cell cell,
+            string text,
+            double textHeight,
+            double verticalMargin,
+            double horizontalMargin,
+            ObjectId nonAnnotativeStyleId)
         {
             cell.TextString = text ?? string.Empty;
             cell.Alignment = CellAlignment.MiddleCenter;
             cell.TextHeight = textHeight;
+
+            if (cell.Contents != null && cell.Contents.Count > 0)
+                cell.Contents[0].TextHeight = textHeight;
+
+            try
+            {
+                cell.Borders.Top.Margin = verticalMargin;
+                cell.Borders.Bottom.Margin = verticalMargin;
+                cell.Borders.Left.Margin = horizontalMargin;
+                cell.Borders.Right.Margin = horizontalMargin;
+            }
+            catch (Autodesk.AutoCAD.Runtime.Exception) { }
 
             if (!nonAnnotativeStyleId.IsNull)
             {
@@ -739,12 +817,23 @@ namespace RevoCAD.Services
 
         private static string FormatMText(string typeFace, bool bold, string text)
         {
-            string safe = (text ?? string.Empty)
+            string safe = EscapeMTextText(text);
+            int b = bold ? 1 : 0;
+            return $"{{\\f{typeFace}|b{b}|i0|c0|p0;{safe}}}";
+        }
+
+        private static string FormatShxMText(string shxFileName, string text)
+        {
+            string safe = EscapeMTextText(text);
+            return $"{{\\F{shxFileName};{safe}}}";
+        }
+
+        private static string EscapeMTextText(string text)
+        {
+            return (text ?? string.Empty)
                 .Replace("\\", "\\\\")
                 .Replace("{", "\\{")
                 .Replace("}", "\\}");
-            int b = bold ? 1 : 0;
-            return $"{{\\f{typeFace}|b{b}|i0|c0|p0;{safe}}}";
         }
 
         private static string StripMText(string raw)
