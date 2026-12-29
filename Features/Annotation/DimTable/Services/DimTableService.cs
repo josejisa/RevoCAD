@@ -309,7 +309,7 @@ namespace RevoCAD.Services
             }
         }
 
-        private static Matrix3d BuildWcsToDcsMatrix(Viewport vp)
+        private static Matrix3d BuildWcsToDcsMatrix(DbViewport vp)
         {
             Vector3d zAxis = vp.ViewDirection.GetNormal();
             Vector3d xAxis = Math.Abs(zAxis.DotProduct(Vector3d.ZAxis)) > 0.999999
