@@ -780,6 +780,15 @@
                                     IsCancel="True"
                                     Style="{StaticResource RevoSecondaryButtonStyle}"
                                     Click="CloseButton_Click"/>
+                            <Button x:Name="ExportCsvButton"
+                                    Content="Export CSV..."
+                                    Width="118"
+                                    Height="30"
+                                    Margin="0,0,8,0"
+                                    IsEnabled="False"
+                                    Style="{StaticResource RevoSecondaryButtonStyle}"
+                                    ToolTip="Export dimensions to a Revit Lookup Table (.csv)."
+                                    Click="ExportCsvButton_Click"/>
                             <Button x:Name="InsertTableButton"
                                     Content="Insert Table"
                                     Width="130"

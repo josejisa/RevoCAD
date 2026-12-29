@@ -125,6 +125,11 @@ namespace RevoCAD.UI
                 InsertTableButton.IsEnabled = rows.Count > 0;
             }
 
+            if (ExportCsvButton != null)
+            {
+                ExportCsvButton.IsEnabled = rows.Count > 0;
+            }
+
             if (initialIgnoredCount > 0)
             {
                 WarningBanner.Visibility = WpfVisibility.Visible;
@@ -368,6 +373,24 @@ namespace RevoCAD.UI
             return string.Equals(tag, "RemoveUnselected", StringComparison.Ordinal)
                 ? UnselectedTableRowsBehavior.RemoveUnselected
                 : UnselectedTableRowsBehavior.KeepAndSkip;
+        }
+
+        private void ExportCsvButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (rows.Count == 0)
+            {
+                ShowDialogMessage("Export CSV", "Select or load at least one dimension row before exporting a Revit Lookup CSV.", RevoDialogType.Warning);
+                return;
+            }
+
+            TablePreviewGrid?.CommitEdit(DataGridEditingUnit.Cell, true);
+            TablePreviewGrid?.CommitEdit(DataGridEditingUnit.Row, true);
+
+            var exportWin = new RevitLookupCsvWindow(ActiveDrawingTextBlock.Text, new List<DimTableRowItem>(rows))
+            {
+                Owner = this
+            };
+            exportWin.ShowDialog();
         }
 
         private void ShowDialogMessage(string title, string message, RevoDialogType type)

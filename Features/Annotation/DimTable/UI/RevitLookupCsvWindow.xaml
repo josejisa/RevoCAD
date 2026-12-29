@@ -1,0 +1,676 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window FontFamily="{DynamicResource RevoTypography_FontFamily}"
+        FontSize="{DynamicResource RevoTypography_Size_Body}"
+        x:Class="RevoCAD.UI.RevitLookupCsvWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="RevoCAD - Export Revit Lookup CSV"
+        Width="960"
+        Height="770"
+        MinWidth="860"
+        MinHeight="660"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        ResizeMode="CanResizeWithGrip"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Background="Transparent">
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/RevoCAD;component/Resources/Styles/RevoButtonStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <Style x:Key="RevoComboBoxItemStyle" TargetType="ComboBoxItem">
+                <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+                <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Control}"/>
+                <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_333333}"/>
+                <Setter Property="Padding" Value="9,5"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ComboBoxItem">
+                            <Border x:Name="ComboItemSurface"
+                                    Margin="2,1"
+                                    Padding="{TemplateBinding Padding}"
+                                    Background="{DynamicResource RevoTheme_Surface_FAFAFA}"
+                                    CornerRadius="4"
+                                    SnapsToDevicePixels="True">
+                                <ContentPresenter Content="{TemplateBinding Content}"
+                                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                  ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
+                                                  HorizontalAlignment="Stretch"
+                                                  VerticalAlignment="Center"
+                                                  TextElement.Foreground="{TemplateBinding Foreground}"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="ComboItemSurface" Property="Background" Value="{DynamicResource RevoTheme_Surface_EAF3FF}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_205CA0}"/>
+                                </Trigger>
+                                <Trigger Property="IsHighlighted" Value="True">
+                                    <Setter TargetName="ComboItemSurface" Property="Background" Value="{DynamicResource RevoTheme_Surface_D9EDF9}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_22435C}"/>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="ComboItemSurface" Property="Opacity" Value="0.72"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <ControlTemplate x:Key="RevoComboBoxTemplate" TargetType="ComboBox">
+                <Grid x:Name="ComboRoot" SnapsToDevicePixels="True">
+                    <Border x:Name="ComboBorder"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="4"/>
+                    <ContentPresenter x:Name="ContentSite"
+                                      Margin="9,1,28,1"
+                                      VerticalAlignment="Center"
+                                      HorizontalAlignment="Left"
+                                      Content="{TemplateBinding SelectionBoxItem}"
+                                      ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                      ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                      TextElement.Foreground="{TemplateBinding Foreground}"
+                                      IsHitTestVisible="False"/>
+                    <Path Width="9" Height="5" Margin="0,0,10,0"
+                          HorizontalAlignment="Right" VerticalAlignment="Center"
+                          Stroke="{DynamicResource RevoTheme_Ink_64758B}"
+                          StrokeThickness="1.5"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                          Data="M 1,1 L 4.5,4 L 8,1"
+                          IsHitTestVisible="False"/>
+                    <ToggleButton x:Name="ComboDropDownToggle"
+                                  Focusable="False"
+                                  ClickMode="Press"
+                                  Background="Transparent"
+                                  BorderThickness="0"
+                                  IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                        <ToggleButton.Template>
+                            <ControlTemplate TargetType="ToggleButton">
+                                <Border Background="Transparent"/>
+                            </ControlTemplate>
+                        </ToggleButton.Template>
+                    </ToggleButton>
+                    <Popup x:Name="PART_Popup"
+                           Placement="Bottom"
+                           PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
+                           AllowsTransparency="True"
+                           Focusable="False"
+                           PopupAnimation="Fade"
+                           IsOpen="{TemplateBinding IsDropDownOpen}">
+                        <Border MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                MaxHeight="300"
+                                Margin="0,3,0,3"
+                                Padding="3"
+                                Background="{DynamicResource RevoTheme_Surface_FAFAFA}"
+                                BorderBrush="{DynamicResource RevoTheme_Border_B8B8B8}"
+                                BorderThickness="1"
+                                CornerRadius="6">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="8" ShadowDepth="2" Opacity="0.18"/>
+                            </Border.Effect>
+                            <ScrollViewer CanContentScroll="True"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          VerticalScrollBarVisibility="Auto"
+                                          SnapsToDevicePixels="True">
+                                <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+                            </ScrollViewer>
+                        </Border>
+                    </Popup>
+                </Grid>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="ComboBorder" Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_83ADE3}"/>
+                    </Trigger>
+                    <Trigger Property="IsDropDownOpen" Value="True">
+                        <Setter TargetName="ComboBorder" Property="Background" Value="{DynamicResource RevoTheme_Surface_EEF6FF}"/>
+                        <Setter TargetName="ComboBorder" Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_2F80ED}"/>
+                    </Trigger>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                        <Setter TargetName="ComboBorder" Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_2F80ED}"/>
+                    </Trigger>
+                    <Trigger Property="IsEnabled" Value="False">
+                        <Setter TargetName="ComboRoot" Property="Opacity" Value="0.60"/>
+                    </Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+
+            <Style x:Key="MinimalComboBoxStyle" TargetType="ComboBox">
+                <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+                <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Control}"/>
+                <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_444444}"/>
+                <Setter Property="Background" Value="{DynamicResource RevoTheme_Surface_FFFFFF}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_C8D3DF}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Template" Value="{StaticResource RevoComboBoxTemplate}"/>
+                <Setter Property="ItemContainerStyle" Value="{StaticResource RevoComboBoxItemStyle}"/>
+            </Style>
+
+            <Style x:Key="RevoInputTextBoxStyle" TargetType="TextBox">
+                <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+                <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Control}"/>
+                <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_333333}"/>
+                <Setter Property="Background" Value="{DynamicResource RevoTheme_Surface_FFFFFF}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_C8D3DF}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Padding" Value="8,0"/>
+                <Setter Property="VerticalContentAlignment" Value="Center"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TextBox">
+                            <Border x:Name="TextBorder"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="4"
+                                    SnapsToDevicePixels="True">
+                                <ScrollViewer x:Name="PART_ContentHost"
+                                              Margin="2,0"
+                                              VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="TextBorder" Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_83ADE3}"/>
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="TextBorder" Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_2F80ED}"/>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="TextBorder" Property="Opacity" Value="0.55"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style x:Key="RevoDataGridColumnHeaderStyle" TargetType="DataGridColumnHeader">
+                <Setter Property="Height" Value="30"/>
+                <Setter Property="Background" Value="{DynamicResource RevoTheme_DataGridHeaderSurface}"/>
+                <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_555555}"/>
+                <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+                <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Grid}"/>
+                <Setter Property="FontWeight" Value="{DynamicResource RevoTypography_WeightSemiBold}"/>
+                <Setter Property="HorizontalContentAlignment" Value="Left"/>
+                <Setter Property="VerticalContentAlignment" Value="Center"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_DataGridDivider}"/>
+                <Setter Property="BorderThickness" Value="0,0,1,1"/>
+                <Setter Property="Padding" Value="10,0"/>
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="{DynamicResource RevoTheme_DataGridHeaderHoverSurface}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_174A89}"/>
+                        <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_2F80ED}"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+
+            <Style x:Key="RevoDataGridRowStyle" TargetType="DataGridRow">
+                <Setter Property="Height" Value="30"/>
+                <Setter Property="Background" Value="{DynamicResource RevoTheme_DataGridRowSurface}"/>
+                <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_333333}"/>
+                <Setter Property="FontWeight" Value="{DynamicResource RevoTypography_WeightNormal}"/>
+                <Style.Triggers>
+                    <Trigger Property="AlternationIndex" Value="1">
+                        <Setter Property="Background" Value="{DynamicResource RevoTheme_DataGridAltRowSurface}"/>
+                    </Trigger>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="{DynamicResource RevoTheme_DataGridHoverSurface}"/>
+                    </Trigger>
+                    <Trigger Property="IsSelected" Value="True">
+                        <Setter Property="Background" Value="{DynamicResource RevoTheme_DataGridSelectedSurface}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_333333}"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+
+            <Style x:Key="RevoDataGridCellStyle" TargetType="DataGridCell">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_333333}"/>
+                <Setter Property="FontWeight" Value="{DynamicResource RevoTypography_WeightNormal}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_DataGridDivider}"/>
+                <Setter Property="BorderThickness" Value="0,0,1,1"/>
+                <Setter Property="Padding" Value="8,0"/>
+                <Setter Property="VerticalContentAlignment" Value="Center"/>
+                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="DataGridCell">
+                            <Border Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    Padding="{TemplateBinding Padding}"
+                                    SnapsToDevicePixels="True">
+                                <ContentPresenter VerticalAlignment="Center"/>
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+                <Style.Triggers>
+                    <Trigger Property="IsSelected" Value="True">
+                        <Setter Property="Background" Value="{DynamicResource RevoTheme_DataGridSelectedSurface}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_333333}"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+
+            <Style x:Key="CardBorderStyle" TargetType="Border">
+                <Setter Property="Background" Value="{DynamicResource RevoTheme_ConfigurationGroupSurface}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_D8D8D8}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="CornerRadius" Value="8"/>
+                <Setter Property="Padding" Value="14,10"/>
+            </Style>
+
+            <Style x:Key="PrimaryApplyButtonStyle" TargetType="Button">
+                <Setter Property="FontFamily" Value="{DynamicResource RevoTypography_FontFamily}"/>
+                <Setter Property="FontSize" Value="{DynamicResource RevoTypography_Size_Control}"/>
+                <Setter Property="FontWeight" Value="{DynamicResource RevoTypography_WeightSemiBold}"/>
+                <Setter Property="Foreground" Value="{DynamicResource RevoTheme_Text_FFFFFF}"/>
+                <Setter Property="Background" Value="{DynamicResource RevoTheme_Surface_2F80ED}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource RevoTheme_Border_2F80ED}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid>
+                                <Border Background="{TemplateBinding Background}"
+                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                        CornerRadius="6"/>
+                                <Border x:Name="InteractionOverlay"
+                                        Background="{DynamicResource RevoTheme_Surface_000000}"
+                                        CornerRadius="6"
+                                        Opacity="0"/>
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"
+                                                  RecognizesAccessKey="True"
+                                                  TextElement.Foreground="{TemplateBinding Foreground}"/>
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="InteractionOverlay" Property="Opacity" Value="0.08"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="InteractionOverlay" Property="Opacity" Value="0.16"/>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Opacity" Value="0.45"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid Background="Transparent">
+        <Border x:Name="RevoWindowFrame"
+                Margin="12"
+                CornerRadius="12"
+                BorderThickness="1.5"
+                Background="{DynamicResource RevoTheme_Surface_F5F5F5}"
+                BorderBrush="{DynamicResource RevoTheme_WindowChromeBorder}"
+                Effect="{DynamicResource RevoTheme_WindowChromeShadow}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="1"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="60"/>
+                </Grid.RowDefinitions>
+
+                <!-- HEADER -->
+                <Border Grid.Row="0"
+                        Background="{DynamicResource RevoTheme_Surface_FFFFFF}"
+                        CornerRadius="11,11,0,0"
+                        MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                    <Grid Height="96">
+                        <Image x:Name="LogoImage"
+                               Width="176"
+                               Height="72"
+                               Margin="22,12,0,12"
+                               HorizontalAlignment="Left"
+                               VerticalAlignment="Center"
+                               RenderOptions.BitmapScalingMode="HighQuality"
+                               SnapsToDevicePixels="True"
+                               Stretch="Uniform"/>
+                        <TextBlock Text="Export to Revit Lookup Table (.csv)"
+                                   FontFamily="{DynamicResource RevoTypography_FontFamily}"
+                                   FontSize="{DynamicResource RevoTypography_Size_WindowTitle}"
+                                   FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Top"
+                                   Margin="0,10,0,0"
+                                   IsHitTestVisible="False"
+                                   Foreground="{DynamicResource RevoTheme_Text_333333}"/>
+                        <Button HorizontalAlignment="Right"
+                                VerticalAlignment="Top"
+                                Margin="0,10,10,0"
+                                Width="32"
+                                Height="32"
+                                Style="{StaticResource RevoSquareGhostIconButtonStyle}"
+                                Content="&#xE711;"
+                                ToolTip="Close"
+                                Click="CloseButton_Click"/>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Row="1" Background="{DynamicResource RevoTheme_Surface_D8D8D8}"/>
+
+                <!-- BODY -->
+                <Grid Grid.Row="2" Margin="18,12,18,12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- CARD 1: ROW LABEL (COL A) & LOOKUP KEY (COL B) -->
+                    <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,8">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,8">
+                                <TextBlock Text="Revit Lookup Row &amp; Key Setup"
+                                           FontSize="{DynamicResource RevoTypography_Size_Section}"
+                                           FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                           Foreground="{DynamicResource RevoTheme_Text_333333}"
+                                           VerticalAlignment="Center"/>
+                                <CheckBox x:Name="IncludeLookupKeyCheckBox"
+                                          HorizontalAlignment="Right"
+                                          VerticalAlignment="Center"
+                                          IsChecked="True"
+                                          Content="Include Primary Lookup Column (e.g. DN)"
+                                          Checked="KeyConfig_Changed"
+                                          Unchecked="KeyConfig_Changed"
+                                          Foreground="{DynamicResource RevoTheme_Text_333333}"/>
+                            </Grid>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.05*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="0.9*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="0.85*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="1.05*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="0.85*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Row Name (Col A · Header blank)"
+                                           FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                           Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,4"/>
+                                <TextBlock Grid.Row="0" Grid.Column="2" Text="Key Param Name"
+                                           FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                           Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,4"/>
+                                <TextBlock Grid.Row="0" Grid.Column="4" Text="Key Type"
+                                           FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                           Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,4"/>
+                                <TextBlock Grid.Row="0" Grid.Column="6" Text="Key Unit"
+                                           FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                           Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,4"/>
+                                <TextBlock Grid.Row="0" Grid.Column="8" Text="Key Value"
+                                           FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                           Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,4"/>
+
+                                <TextBox x:Name="RowLabelBox" Grid.Row="1" Grid.Column="0"
+                                         Height="28" Style="{StaticResource RevoInputTextBoxStyle}"
+                                         Text="" TextChanged="KeyConfig_Changed"
+                                         ToolTip="Optional description for Column A (Revit leaves Column A header blank)."/>
+                                <TextBox x:Name="LookupKeyNameBox" Grid.Row="1" Grid.Column="2"
+                                         Height="28" Style="{StaticResource RevoInputTextBoxStyle}"
+                                         Text="DN" TextChanged="KeyConfig_Changed"
+                                         ToolTip="Lookup key parameter name (e.g. DN, ND, Size)."/>
+                                <ComboBox x:Name="LookupKeyTypeCombo" Grid.Row="1" Grid.Column="4"
+                                          Height="28" Style="{StaticResource MinimalComboBoxStyle}"
+                                          SelectionChanged="LookupKeyTypeCombo_SelectionChanged"/>
+                                <ComboBox x:Name="LookupKeyUnitCombo" Grid.Row="1" Grid.Column="6"
+                                          Height="28" Style="{StaticResource MinimalComboBoxStyle}"
+                                          SelectionChanged="KeyConfig_Changed"/>
+                                <TextBox x:Name="LookupKeyValueBox" Grid.Row="1" Grid.Column="8"
+                                         Height="28" Style="{StaticResource RevoInputTextBoxStyle}"
+                                         Text="0.5" TextChanged="KeyConfig_Changed"
+                                         ToolTip="Value of the lookup key for this exported row."/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- CARD 2: TARGET CSV FILE & APPEND / MERGE MODE -->
+                    <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="195"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="98"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Export Mode"
+                                       FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                       Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,4"/>
+                            <TextBlock Grid.Row="0" Grid.Column="2" Text="Target CSV File"
+                                       FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                       Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,4"/>
+
+                            <ComboBox x:Name="ExportModeCombo" Grid.Row="1" Grid.Column="0" Height="28"
+                                      Style="{StaticResource MinimalComboBoxStyle}"
+                                      SelectionChanged="ExportModeCombo_SelectionChanged">
+                                <ComboBoxItem Content="Create New CSV" Tag="New" IsSelected="True"/>
+                                <ComboBoxItem Content="Append to Existing CSV" Tag="Append"/>
+                            </ComboBox>
+
+                            <TextBox x:Name="FilePathBox" Grid.Row="1" Grid.Column="2" Height="28"
+                                     Style="{StaticResource RevoInputTextBoxStyle}"
+                                     TextChanged="FilePathBox_TextChanged"/>
+
+                            <Button x:Name="BrowseButton" Grid.Row="1" Grid.Column="4"
+                                    Content="Browse..." Height="28"
+                                    Style="{StaticResource RevoSecondaryButtonStyle}"
+                                    Click="BrowseButton_Click"/>
+                        </Grid>
+                    </Border>
+
+                    <!-- SCHEMA COMPATIBILITY BANNER -->
+                    <Border x:Name="SchemaBanner" Grid.Row="2" Margin="0,0,0,8"
+                            Visibility="Collapsed"
+                            Background="{DynamicResource RevoTheme_Surface_FFF0CC}"
+                            BorderBrush="{DynamicResource RevoTheme_Text_A36A00}"
+                            BorderThickness="1" CornerRadius="6" Padding="10,6">
+                        <TextBlock x:Name="SchemaBannerText"
+                                   TextWrapping="Wrap"
+                                   FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                   Foreground="{DynamicResource RevoTheme_Text_A36A00}"/>
+                    </Border>
+
+                    <!-- COLUMNS TOOLBAR -->
+                    <Grid Grid.Row="3" Margin="0,2,0,8">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                            <Button x:Name="AddColumnButton" Height="28" Padding="11,0" Margin="0,0,6,0"
+                                    Style="{StaticResource RevoSecondaryButtonStyle}"
+                                    Click="AddColumnButton_Click"
+                                    ToolTip="Add an extra custom parameter column (e.g. integer, text/other, length).">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Width="12" Height="12" Margin="0,0,6,0" Stretch="Uniform"
+                                          Stroke="{DynamicResource RevoTheme_Text_2F80ED}" StrokeThickness="1.8"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Data="M 6,1 L 6,11 M 1,6 L 11,6"/>
+                                    <TextBlock Text="Add Column" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+
+                            <Button x:Name="MoveColUpButton" Width="28" Height="28" Margin="0,0,4,0"
+                                    Style="{StaticResource RevoSquareIconButtonStyle}"
+                                    Click="MoveColUpButton_Click"
+                                    ToolTip="Move selected column left/earlier">
+                                <Path Width="12" Height="12" Stretch="Uniform"
+                                      Stroke="{DynamicResource RevoTheme_Text_444444}" StrokeThickness="1.8"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Data="M 2,8 L 6,4 L 10,8"/>
+                            </Button>
+
+                            <Button x:Name="MoveColDownButton" Width="28" Height="28" Margin="0,0,8,0"
+                                    Style="{StaticResource RevoSquareIconButtonStyle}"
+                                    Click="MoveColDownButton_Click"
+                                    ToolTip="Move selected column right/later">
+                                <Path Width="12" Height="12" Stretch="Uniform"
+                                      Stroke="{DynamicResource RevoTheme_Text_444444}" StrokeThickness="1.8"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Data="M 2,4 L 6,8 L 10,4"/>
+                            </Button>
+
+                            <Button x:Name="RemoveColButton" Height="28" Padding="11,0"
+                                    Style="{StaticResource RevoSecondaryButtonStyle}"
+                                    Click="RemoveColButton_Click"
+                                    ToolTip="Remove selected column from CSV export.">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Width="12" Height="12" Margin="0,0,6,0" Stretch="Uniform"
+                                          Stroke="{DynamicResource RevoTheme_Text_444444}" StrokeThickness="1.7"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Data="M 2,6 L 10,6"/>
+                                    <TextBlock Text="Remove Column" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+
+                        <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center"
+                                   FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                   Foreground="{DynamicResource RevoTheme_Text_666666}"
+                                   Text="Edit Parameter, Type, Unit, or Value directly below"/>
+                    </Grid>
+
+                    <!-- CSV COLUMN MAPPING DATAGRID -->
+                    <Border Grid.Row="4"
+                            BorderBrush="{DynamicResource RevoTheme_DataGridDivider}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Background="{DynamicResource RevoTheme_DataGridRowSurface}"
+                            ClipToBounds="True">
+                        <DataGrid x:Name="LookupColumnsGrid"
+                                  AutoGenerateColumns="False"
+                                  CanUserAddRows="False"
+                                  CanUserDeleteRows="False"
+                                  CanUserResizeRows="False"
+                                  CanUserSortColumns="False"
+                                  SelectionMode="Single"
+                                  SelectionUnit="FullRow"
+                                  IsReadOnly="False"
+                                  AlternationCount="2"
+                                  HeadersVisibility="Column"
+                                  GridLinesVisibility="None"
+                                  BorderThickness="0"
+                                  CellEditEnding="LookupColumnsGrid_CellEditEnding"
+                                  Background="{DynamicResource RevoTheme_DataGridRowSurface}"
+                                  RowBackground="{DynamicResource RevoTheme_DataGridRowSurface}"
+                                  AlternatingRowBackground="{DynamicResource RevoTheme_DataGridAltRowSurface}"
+                                  ColumnHeaderStyle="{StaticResource RevoDataGridColumnHeaderStyle}"
+                                  RowStyle="{StaticResource RevoDataGridRowStyle}"
+                                  CellStyle="{StaticResource RevoDataGridCellStyle}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="#" Binding="{Binding Order}" Width="44" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Parameter" Binding="{Binding ParameterName, UpdateSourceTrigger=PropertyChanged}" Width="115"/>
+                                <DataGridTemplateColumn Header="Revit Type" Width="115">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <ComboBox Height="24"
+                                                      Style="{StaticResource MinimalComboBoxStyle}"
+                                                      ItemsSource="{Binding DataTypeOptions}"
+                                                      SelectedItem="{Binding DataType, UpdateSourceTrigger=PropertyChanged}"
+                                                      SelectionChanged="RowTypeCombo_SelectionChanged"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Revit Unit" Width="155">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <ComboBox Height="24"
+                                                      Style="{StaticResource MinimalComboBoxStyle}"
+                                                      ItemsSource="{Binding AvailableUnits}"
+                                                      SelectedItem="{Binding Unit, UpdateSourceTrigger=PropertyChanged}"
+                                                      SelectionChanged="RowUnitCombo_SelectionChanged"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="CSV Header (Name##Type##Unit)" Binding="{Binding CsvHeader}" Width="*" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Row Value" Binding="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Width="110"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+
+                    <!-- CSV LINE PREVIEW -->
+                    <Border Grid.Row="5" Margin="0,8,0,0"
+                            Background="{DynamicResource RevoTheme_Settings_InfoSurface}"
+                            BorderBrush="{DynamicResource RevoTheme_Settings_InfoBorder}"
+                            BorderThickness="1" CornerRadius="6" Padding="10,7">
+                        <TextBox x:Name="CsvPreviewBox"
+                                 IsReadOnly="True"
+                                 BorderThickness="0"
+                                 Background="Transparent"
+                                 Foreground="{DynamicResource RevoTheme_Text_333333}"
+                                 FontFamily="Consolas"
+                                 FontSize="11"
+                                 TextWrapping="NoWrap"
+                                 HorizontalScrollBarVisibility="Auto"/>
+                    </Border>
+                </Grid>
+
+                <!-- FOOTER -->
+                <Border Grid.Row="3"
+                        Background="{DynamicResource RevoTheme_Surface_ECECEC}"
+                        BorderBrush="{DynamicResource RevoTheme_Border_D8D8D8}"
+                        BorderThickness="0,1,0,0"
+                        CornerRadius="0,0,11,11"
+                        Padding="18,10">
+                    <Grid>
+                        <TextBlock x:Name="ColumnCountText"
+                                   HorizontalAlignment="Left"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource RevoTheme_Text_777777}"
+                                   FontSize="{DynamicResource RevoTypography_Size_Body}"
+                                   FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                   Text="RevoCAD"/>
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="Cancel"
+                                    Width="96"
+                                    Height="30"
+                                    Margin="0,0,8,0"
+                                    IsCancel="True"
+                                    Style="{StaticResource RevoSecondaryButtonStyle}"
+                                    Click="CloseButton_Click"/>
+                            <Button x:Name="ExportButton"
+                                    Content="Export CSV"
+                                    Width="126"
+                                    Height="30"
+                                    IsDefault="True"
+                                    Style="{StaticResource PrimaryApplyButtonStyle}"
+                                    Click="ExportButton_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
