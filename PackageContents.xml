@@ -3,7 +3,7 @@
                     AutodeskProduct="AutoCAD"
                     Name="RevoCAD"
                     Description="Professional productivity and automation tools for Autodesk AutoCAD."
-                    AppVersion="1.0.0"
+                    AppVersion="1.0.1"
                     ProductType="Application"
                     Author="José Luis J. S."
                     ProductCode="{9C3F7A21-6E48-4D1B-9F22-5A8D1E4C7B01}"
@@ -13,7 +13,7 @@
   <Components Description="RevoCAD 2021">
     <RuntimeRequirements OS="Win64" Platform="AutoCAD|AutoCAD*" SeriesMin="R24.0" SeriesMax="R24.0" />
     <ComponentEntry AppName="RevoCAD"
-                    Version="1.0.0"
+                    Version="1.0.1"
                     ModuleName="./Contents/Acad2021/RevoCAD.dll"
                     AppDescription="RevoCAD for AutoCAD 2021"
                     LoadOnAutoCADStartup="True">
@@ -28,7 +28,7 @@
   <Components Description="RevoCAD 2022">
     <RuntimeRequirements OS="Win64" Platform="AutoCAD|AutoCAD*" SeriesMin="R24.1" SeriesMax="R24.1" />
     <ComponentEntry AppName="RevoCAD"
-                    Version="1.0.0"
+                    Version="1.0.1"
                     ModuleName="./Contents/Acad2022/RevoCAD.dll"
                     AppDescription="RevoCAD for AutoCAD 2022"
                     LoadOnAutoCADStartup="True">
@@ -43,7 +43,7 @@
   <Components Description="RevoCAD 2023">
     <RuntimeRequirements OS="Win64" Platform="AutoCAD|AutoCAD*" SeriesMin="R24.2" SeriesMax="R24.2" />
     <ComponentEntry AppName="RevoCAD"
-                    Version="1.0.0"
+                    Version="1.0.1"
                     ModuleName="./Contents/Acad2023/RevoCAD.dll"
                     AppDescription="RevoCAD for AutoCAD 2023"
                     LoadOnAutoCADStartup="True">
@@ -58,7 +58,7 @@
   <Components Description="RevoCAD 2024">
     <RuntimeRequirements OS="Win64" Platform="AutoCAD|AutoCAD*" SeriesMin="R24.3" SeriesMax="R24.3" />
     <ComponentEntry AppName="RevoCAD"
-                    Version="1.0.0"
+                    Version="1.0.1"
                     ModuleName="./Contents/Acad2024/RevoCAD.dll"
                     AppDescription="RevoCAD for AutoCAD 2024"
                     LoadOnAutoCADStartup="True">
@@ -73,7 +73,7 @@
   <Components Description="RevoCAD 2025">
     <RuntimeRequirements OS="Win64" Platform="AutoCAD|AutoCAD*" SeriesMin="R25.0" SeriesMax="R25.0" />
     <ComponentEntry AppName="RevoCAD"
-                    Version="1.0.0"
+                    Version="1.0.1"
                     ModuleName="./Contents/Acad2025/RevoCAD.dll"
                     AppDescription="RevoCAD for AutoCAD 2025"
                     LoadOnAutoCADStartup="True">
@@ -88,7 +88,7 @@
   <Components Description="RevoCAD 2026">
     <RuntimeRequirements OS="Win64" Platform="AutoCAD|AutoCAD*" SeriesMin="R25.1" SeriesMax="R25.1" />
     <ComponentEntry AppName="RevoCAD"
-                    Version="1.0.0"
+                    Version="1.0.1"
                     ModuleName="./Contents/Acad2026/RevoCAD.dll"
                     AppDescription="RevoCAD for AutoCAD 2026"
                     LoadOnAutoCADStartup="True">
@@ -103,7 +103,7 @@
   <Components Description="RevoCAD 2027">
     <RuntimeRequirements OS="Win64" Platform="AutoCAD|AutoCAD*" SeriesMin="R26.0" SeriesMax="R26.0" />
     <ComponentEntry AppName="RevoCAD"
-                    Version="1.0.0"
+                    Version="1.0.1"
                     ModuleName="./Contents/Acad2027/RevoCAD.dll"
                     AppDescription="RevoCAD for AutoCAD 2027"
                     LoadOnAutoCADStartup="True">
