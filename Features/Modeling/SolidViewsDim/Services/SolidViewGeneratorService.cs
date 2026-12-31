@@ -355,24 +355,45 @@ namespace RevoCAD.Services
                     bool hasSection = false;
                     bool hasPlan = false;
 
-                    // Prepare temporary unified solid (or per-solid fallback) for reliable Section2d
-                    List<Solid3d> preparedSolids = PrepareUnifiedOrIndividualSolids(clones);
+                    // If the variant is a single DB-resident Solid3d, use it directly without creating temporary DB clones
+                    var sourceSolidIds = new List<ObjectId>();
                     var tempDbSolidIds = new List<ObjectId>();
+                    bool canUseDirectDbSolid = false;
+
+                    if (variant.SourceEntityIds.Count == 1 && !variant.SourceEntityIds[0].IsNull && !variant.SourceEntityIds[0].IsErased)
+                    {
+                        var directSolid = tr.GetObject(variant.SourceEntityIds[0], OpenMode.ForRead, false) as Solid3d;
+                        if (directSolid != null)
+                        {
+                            canUseDirectDbSolid = true;
+                            sourceSolidIds.Add(directSolid.ObjectId);
+                            foreach (Solid3d c in clones)
+                                c.Dispose();
+                            clones.Clear();
+                        }
+                    }
+
                     try
                     {
-                        foreach (Solid3d s in preparedSolids)
+                        if (!canUseDirectDbSolid)
                         {
-                            ObjectId id = ms.AppendEntity(s);
-                            tr.AddNewlyCreatedDBObject(s, true);
-                            tempDbSolidIds.Add(id);
+                            List<Solid3d> preparedSolids = PrepareUnifiedOrIndividualSolids(clones);
+                            foreach (Solid3d s in preparedSolids)
+                            {
+                                ObjectId id = ms.AppendEntity(s);
+                                tr.AddNewlyCreatedDBObject(s, true);
+                                tempDbSolidIds.Add(id);
+                                sourceSolidIds.Add(id);
+                            }
                         }
 
                         if (options.GenerateSideSection)
                         {
                             List<Entity> secEnts = ExtractSection2dEntities(
+                                doc,
                                 tr,
                                 ms,
-                                tempDbSolidIds,
+                                sourceSolidIds,
                                 bounds,
                                 isPlanView: false,
                                 options: options);
@@ -398,9 +419,10 @@ namespace RevoCAD.Services
                         if (options.GenerateFloorPlan)
                         {
                             List<Entity> planEnts = ExtractSection2dEntities(
+                                doc,
                                 tr,
                                 ms,
-                                tempDbSolidIds,
+                                sourceSolidIds,
                                 bounds,
                                 isPlanView: true,
                                 options: options);
@@ -450,117 +472,127 @@ namespace RevoCAD.Services
         }
 
         private static List<Entity> ExtractSection2dEntities(
+            Document doc,
             Transaction tr,
             BlockTableRecord ms,
-            List<ObjectId> tempSolidIds,
+            List<ObjectId> sourceSolidIds,
             Extents3d bounds,
             bool isPlanView,
             ViewGenerationOptions options)
         {
             var collected = new List<Entity>();
-            if (tempSolidIds.Count == 0) return collected;
+            if (sourceSolidIds.Count == 0) return collected;
 
-            double dx = Math.Max(0.1, bounds.MaxPoint.X - bounds.MinPoint.X);
-            double dy = Math.Max(0.1, bounds.MaxPoint.Y - bounds.MinPoint.Y);
-            double dz = Math.Max(0.1, bounds.MaxPoint.Z - bounds.MinPoint.Z);
-            double pad = Math.Max(dx, Math.Max(dy, dz)) * 0.25 + 0.5;
-            double cx = (bounds.MinPoint.X + bounds.MaxPoint.X) * 0.5;
-            double cy = (bounds.MinPoint.Y + bounds.MaxPoint.Y) * 0.5;
-            double cz = (bounds.MinPoint.Z + bounds.MaxPoint.Z) * 0.5;
-
-            var pts = new Point3dCollection();
-            Vector3d verticalDir;
-            double depthAbove;
-            double depthBelow;
-            bool includeCutBoundary;
-            bool includeCutHatch;
-
-            if (!isPlanView)
-            {
-                double ratio = Clamp01(options.SectionCutOffsetRatio);
-                includeCutBoundary = true;
-                includeCutHatch = options.IncludeSectionHatch;
-                verticalDir = Vector3d.ZAxis;
-
-                if (string.Equals(options.SectionDirection, "LeftYZ", StringComparison.OrdinalIgnoreCase))
-                {
-                    double cutX = bounds.MinPoint.X + dx * ratio;
-                    pts.Add(new Point3d(cutX, bounds.MinPoint.Y - pad, cz));
-                    pts.Add(new Point3d(cutX, bounds.MaxPoint.Y + pad, cz));
-                    depthAbove = dx * 2.0 + 1.0;
-                    depthBelow = dx * 2.0 + 1.0;
-                }
-                else
-                {
-                    double cutY = bounds.MinPoint.Y + dy * ratio;
-                    pts.Add(new Point3d(bounds.MinPoint.X - pad, cutY, cz));
-                    pts.Add(new Point3d(bounds.MaxPoint.X + pad, cutY, cz));
-                    depthAbove = dy * 2.0 + 1.0;
-                    depthBelow = dy * 2.0 + 1.0;
-                }
-            }
-            else
-            {
-                bool isMidCut = string.Equals(options.PlanMode, "MidCut", StringComparison.OrdinalIgnoreCase);
-                double cutZ = isMidCut
-                    ? bounds.MinPoint.Z + dz * Clamp01(options.PlanCutOffsetRatio)
-                    : bounds.MaxPoint.Z + 0.05;
-
-                pts.Add(new Point3d(bounds.MinPoint.X - pad, cy, cutZ));
-                pts.Add(new Point3d(bounds.MaxPoint.X + pad, cy, cutZ));
-                verticalDir = Vector3d.YAxis;
-                depthAbove = dz * 2.0 + 1.0;
-                depthBelow = dz * 2.0 + 1.0;
-                includeCutBoundary = isMidCut;
-                includeCutHatch = isMidCut && options.IncludeSectionHatch;
-            }
-
-            foreach (ObjectId solidId in tempSolidIds)
+            foreach (ObjectId solidId in sourceSolidIds)
             {
                 var solid = tr.GetObject(solidId, OpenMode.ForRead, false) as Solid3d;
                 if (solid == null) continue;
 
+                Extents3d sb = bounds;
+                try { sb = solid.GeometricExtents; }
+                catch (System.Exception) { }
+
+                double dx = Math.Max(0.1, sb.MaxPoint.X - sb.MinPoint.X);
+                double dy = Math.Max(0.1, sb.MaxPoint.Y - sb.MinPoint.Y);
+                double dz = Math.Max(0.1, sb.MaxPoint.Z - sb.MinPoint.Z);
+                double pad = Math.Max(dx, Math.Max(dy, dz)) * 0.25 + 0.5;
+                double cy = (sb.MinPoint.Y + sb.MaxPoint.Y) * 0.5;
+                double cz = (sb.MinPoint.Z + sb.MaxPoint.Z) * 0.5;
+
+                var pts = new Point3dCollection();
+                Vector3d verticalDir;
+                double depthAbove;
+                double depthBelow;
+                bool includeCutBoundary;
+                bool includeCutHatch;
+
+                if (!isPlanView)
+                {
+                    double ratio = Clamp01(options.SectionCutOffsetRatio);
+                    includeCutBoundary = true;
+                    includeCutHatch = options.IncludeSectionHatch;
+                    verticalDir = Vector3d.ZAxis;
+
+                    if (string.Equals(options.SectionDirection, "LeftYZ", StringComparison.OrdinalIgnoreCase))
+                    {
+                        double cutX = sb.MinPoint.X + dx * ratio;
+                        pts.Add(new Point3d(cutX, sb.MinPoint.Y - pad, cz));
+                        pts.Add(new Point3d(cutX, sb.MaxPoint.Y + pad, cz));
+                        depthAbove = dx * 2.0 + 1.0;
+                        depthBelow = dx * 2.0 + 1.0;
+                    }
+                    else
+                    {
+                        double cutY = sb.MinPoint.Y + dy * ratio;
+                        pts.Add(new Point3d(sb.MinPoint.X - pad, cutY, cz));
+                        pts.Add(new Point3d(sb.MaxPoint.X + pad, cutY, cz));
+                        depthAbove = dy * 2.0 + 1.0;
+                        depthBelow = dy * 2.0 + 1.0;
+                    }
+                }
+                else
+                {
+                    bool isMidCut = string.Equals(options.PlanMode, "MidCut", StringComparison.OrdinalIgnoreCase);
+                    double cutZ = isMidCut
+                        ? sb.MinPoint.Z + dz * Clamp01(options.PlanCutOffsetRatio)
+                        : sb.MaxPoint.Z + 0.05;
+
+                    pts.Add(new Point3d(sb.MinPoint.X - pad, cy, cutZ));
+                    pts.Add(new Point3d(sb.MaxPoint.X + pad, cy, cutZ));
+                    verticalDir = Vector3d.YAxis;
+                    depthAbove = dz * 2.0 + 1.0;
+                    depthBelow = dz * 2.0 + 1.0;
+                    includeCutBoundary = isMidCut;
+                    includeCutHatch = isMidCut && options.IncludeSectionHatch;
+                }
+
                 List<Entity> pass = RunSection2dOnce(
-                    tr, ms, solid, solidId, pts, verticalDir,
+                    doc, tr, ms, solid, solidId, pts, verticalDir,
                     depthAbove, depthBelow,
-                    includeCutBoundary, includeCutHatch,
-                    useBackground: true, useForeground: false);
+                    includeCutBoundary, includeCutHatch);
 
                 if (pass.Count == 0)
                 {
-                    // Fallback: try foreground geometry if viewing normal flipped
+                    // Retry with flipped viewing direction by reversing section line endpoints
+                    var flippedPts = new Point3dCollection { pts[1], pts[0] };
                     pass = RunSection2dOnce(
-                        tr, ms, solid, solidId, pts, verticalDir,
+                        doc, tr, ms, solid, solidId, flippedPts, verticalDir,
                         depthAbove, depthBelow,
-                        includeCutBoundary, includeCutHatch,
-                        useBackground: false, useForeground: true);
+                        includeCutBoundary, includeCutHatch);
                 }
 
                 // Fallback for cut section boundary using exact ACIS GetSection(Plane)
                 if (!isPlanView && pass.Count == 0)
                 {
-                    Vector3d lineDir = (pts[1] - pts[0]).GetNormal();
-                    Vector3d planeNormal = lineDir.CrossProduct(verticalDir).GetNormal();
-                    var cutPlane = new Plane(pts[0], planeNormal);
-                    using (Region reg = solid.GetSection(cutPlane))
+                    try
                     {
-                        if (reg != null)
+                        Vector3d lineDir = (pts[1] - pts[0]).GetNormal();
+                        Vector3d planeNormal = lineDir.CrossProduct(verticalDir).GetNormal();
+                        var cutPlane = new Plane(pts[0], planeNormal);
+                        using (Region reg = solid.GetSection(cutPlane))
                         {
-                            var exploded = new DBObjectCollection();
-                            reg.Explode(exploded);
-                            foreach (DBObject obj in exploded)
+                            if (reg != null)
                             {
-                                if (obj is Entity ent)
+                                var exploded = new DBObjectCollection();
+                                reg.Explode(exploded);
+                                foreach (DBObject obj in exploded)
                                 {
-                                    ent.Layer = CutLayerName;
-                                    pass.Add(ent);
-                                }
-                                else
-                                {
-                                    obj.Dispose();
+                                    if (obj is Entity ent)
+                                    {
+                                        ent.Layer = CutLayerName;
+                                        pass.Add(ent);
+                                    }
+                                    else
+                                    {
+                                        obj.Dispose();
+                                    }
                                 }
                             }
                         }
+                    }
+                    catch (System.Exception ex)
+                    {
+                        doc?.Editor?.WriteMessage($"\nRevoCAD GetSection fallback skipped: {ex.Message}");
                     }
                 }
 
@@ -572,6 +604,7 @@ namespace RevoCAD.Services
         }
 
         private static List<Entity> RunSection2dOnce(
+            Document doc,
             Transaction tr,
             BlockTableRecord ms,
             Solid3d solid,
@@ -581,22 +614,24 @@ namespace RevoCAD.Services
             double depthAbove,
             double depthBelow,
             bool includeCutBoundary,
-            bool includeCutHatch,
-            bool useBackground,
-            bool useForeground)
+            bool includeCutHatch)
         {
             var result = new List<Entity>();
             var sec = new Section(pts, verticalDir)
             {
                 State = SectionState.Plane
             };
-            ObjectId secId = ms.AppendEntity(sec);
+            ms.AppendEntity(sec);
             tr.AddNewlyCreatedDBObject(sec, true);
 
             try
             {
-                sec.SetHeight(SectionHeight.HeightAboveSectionLine, depthAbove);
-                sec.SetHeight(SectionHeight.HeightBelowSectionLine, depthBelow);
+                try
+                {
+                    sec.SetHeight(SectionHeight.HeightAboveSectionLine, depthAbove);
+                    sec.SetHeight(SectionHeight.HeightBelowSectionLine, depthBelow);
+                }
+                catch (System.Exception) { }
 
                 var ss = (SectionSettings)tr.GetObject(sec.Settings, OpenMode.ForWrite);
                 ss.CurrentSectionType = SectionType.Section2d;
@@ -604,13 +639,11 @@ namespace RevoCAD.Services
                 var oic = new ObjectIdCollection { solidId };
                 ss.SetSourceObjects(SectionType.Section2d, oic);
 
-                ss.SetVisibility(SectionType.Section2d, SectionGeometry.IntersectionBoundary, includeCutBoundary);
-                ss.SetVisibility(SectionType.Section2d, SectionGeometry.IntersectionFill, includeCutHatch);
-                ss.SetVisibility(SectionType.Section2d, SectionGeometry.BackgroundGeometry, useBackground);
-                ss.SetHiddenLine(SectionType.Section2d, SectionGeometry.BackgroundGeometry, false);
-                ss.SetVisibility(SectionType.Section2d, SectionGeometry.ForegroundGeometry, useForeground);
-                ss.SetHiddenLine(SectionType.Section2d, SectionGeometry.ForegroundGeometry, false);
-                ss.SetVisibility(SectionType.Section2d, SectionGeometry.CurveTangencyLines, true);
+                TrySetSectionVisibility(ss, SectionGeometry.IntersectionBoundary, includeCutBoundary);
+                TrySetSectionVisibility(ss, SectionGeometry.IntersectionFill, includeCutHatch);
+                TrySetSectionVisibility(ss, SectionGeometry.BackgroundGeometry, true);
+                TrySetSectionHiddenLine(ss, SectionGeometry.BackgroundGeometry, false);
+                TrySetSectionVisibility(ss, SectionGeometry.CurveTangencyLines, true);
 
                 ss.SetGenerationOptions(
                     SectionType.Section2d,
@@ -625,8 +658,9 @@ namespace RevoCAD.Services
                 CollectArrayEntities(ftEnts, HatchLayerName, result);
                 CollectArrayEntities(ctEnts, VisibleLayerName, result);
             }
-            catch (System.Exception)
+            catch (System.Exception ex)
             {
+                doc?.Editor?.WriteMessage($"\nRevoCAD Section2d warning: {ex.Message}");
                 foreach (Entity e in result)
                     e.Dispose();
                 result.Clear();
@@ -638,6 +672,18 @@ namespace RevoCAD.Services
             }
 
             return result;
+        }
+
+        private static void TrySetSectionVisibility(SectionSettings ss, SectionGeometry geom, bool visible)
+        {
+            try { ss.SetVisibility(SectionType.Section2d, geom, visible); }
+            catch (System.Exception) { }
+        }
+
+        private static void TrySetSectionHiddenLine(SectionSettings ss, SectionGeometry geom, bool hiddenLine)
+        {
+            try { ss.SetHiddenLine(SectionType.Section2d, geom, hiddenLine); }
+            catch (System.Exception) { }
         }
 
         private static void CollectArrayEntities(Array arr, string defaultLayer, List<Entity> target)
@@ -896,15 +942,31 @@ namespace RevoCAD.Services
                 return prepared;
             }
 
-            // Try boolean uniting clones in memory so internal occlusions clean up cleanly
+            // Only boolean-unite solids whose bounding boxes touch or overlap; keep disjoint solids separate
             Solid3d master = clones[0];
+            Extents3d masterExt = master.GeometricExtents;
             var remaining = new List<Solid3d>();
 
             for (int i = 1; i < clones.Count; i++)
             {
+                bool overlaps = false;
+                try
+                {
+                    Extents3d cExt = clones[i].GeometricExtents;
+                    overlaps = ExtentsOverlap(masterExt, cExt, 0.05);
+                }
+                catch (System.Exception) { }
+
+                if (!overlaps)
+                {
+                    remaining.Add(clones[i]);
+                    continue;
+                }
+
                 try
                 {
                     master.BooleanOperation(BooleanOperationType.BoolUnite, clones[i]);
+                    masterExt = master.GeometricExtents;
                     clones[i].Dispose();
                 }
                 catch (System.Exception)
@@ -916,6 +978,54 @@ namespace RevoCAD.Services
             prepared.Add(master);
             prepared.AddRange(remaining);
             return prepared;
+        }
+
+        public static bool AreEntitiesSpatiallySeparated(Document doc, IList<ObjectId> ids)
+        {
+            if (doc == null || ids == null || ids.Count < 2) return false;
+            using (Transaction tr = doc.TransactionManager.StartTransaction())
+            {
+                var boxes = new List<Extents3d>();
+                foreach (ObjectId id in ids)
+                {
+                    if (id.IsNull || id.IsErased) continue;
+                    Entity ent = tr.GetObject(id, OpenMode.ForRead, false) as Entity;
+                    if (ent == null) continue;
+                    try { boxes.Add(ent.GeometricExtents); }
+                    catch (System.Exception) { }
+                }
+                tr.Commit();
+
+                if (boxes.Count < 2) return false;
+                for (int i = 0; i < boxes.Count; i++)
+                {
+                    bool touchesAny = false;
+                    for (int j = 0; j < boxes.Count; j++)
+                    {
+                        if (i == j) continue;
+                        if (ExtentsOverlap(boxes[i], boxes[j], 0.1))
+                        {
+                            touchesAny = true;
+                            break;
+                        }
+                    }
+                    if (!touchesAny)
+                        return true;
+                }
+                return false;
+            }
+        }
+
+        public static List<SolidVariantItem> SplitEntitiesLeftToRight(Document doc, IList<ObjectId> ids)
+        {
+            return BuildVariantsOrderedLeftToRight(doc, ids);
+        }
+
+        private static bool ExtentsOverlap(Extents3d a, Extents3d b, double tolerance)
+        {
+            return a.MinPoint.X - tolerance <= b.MaxPoint.X && a.MaxPoint.X + tolerance >= b.MinPoint.X &&
+                   a.MinPoint.Y - tolerance <= b.MaxPoint.Y && a.MaxPoint.Y + tolerance >= b.MinPoint.Y &&
+                   a.MinPoint.Z - tolerance <= b.MaxPoint.Z && a.MaxPoint.Z + tolerance >= b.MinPoint.Z;
         }
 
         private static List<Solid3d> CollectTransformedSolidClones(Transaction tr, IList<ObjectId> ids)

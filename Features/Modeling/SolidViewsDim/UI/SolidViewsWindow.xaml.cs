@@ -117,19 +117,54 @@ namespace RevoCAD.UI
         private void PickMultiSolidButton_Click(object sender, RoutedEventArgs e)
         {
             if (document == null) return;
+            SolidVariantItem item = null;
+            bool separated = false;
+
             Hide();
             try
             {
-                SolidVariantItem item = SolidViewGeneratorService.PickMultiSolidVariant(document, variants.Count + 1);
-                if (item != null)
-                    variants.Add(item);
+                item = SolidViewGeneratorService.PickMultiSolidVariant(document, variants.Count + 1);
+                if (item != null && item.SourceEntityIds.Count > 1)
+                    separated = SolidViewGeneratorService.AreEntitiesSpatiallySeparated(document, item.SourceEntityIds);
             }
             finally
             {
                 Show();
                 Activate();
-                RefreshCounts();
             }
+
+            if (item == null)
+            {
+                RefreshCounts();
+                return;
+            }
+
+            if (separated)
+            {
+                var ask = new RevoDialogWindow(
+                    "Separated Solids Detected",
+                    $"You selected {item.SourceEntityIds.Count} separated solids (total span {item.BoundsSummary}).\n\n" +
+                    $"• Split into {item.SourceEntityIds.Count} separate size variants (Left-to-Right)?\n" +
+                    $"• Or keep all {item.SourceEntityIds.Count} grouped as ONE single assembly variant?",
+                    RevoDialogType.Question,
+                    $"Split L->R ({item.SourceEntityIds.Count})",
+                    "Group as 1 Variant")
+                {
+                    Owner = this
+                };
+
+                if (ask.ShowDialog() == true)
+                {
+                    List<SolidVariantItem> split = SolidViewGeneratorService.SplitEntitiesLeftToRight(document, item.SourceEntityIds);
+                    foreach (SolidVariantItem v in split)
+                        variants.Add(v);
+                    RefreshCounts();
+                    return;
+                }
+            }
+
+            variants.Add(item);
+            RefreshCounts();
         }
 
         private void SelectMultiSolidsButton_Click(object sender, RoutedEventArgs e)

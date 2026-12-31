@@ -494,25 +494,25 @@
                         <!-- TOOLBAR STEP 1 -->
                         <Grid Grid.Row="1" Margin="0,2,0,8">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                                <Button x:Name="SelectMultiSolidsButton" Height="28" Padding="11,0" Margin="0,0,6,0"
+                                        Style="{StaticResource RevoSecondaryButtonStyle}"
+                                        Click="SelectMultiSolidsButton_Click"
+                                        ToolTip="Window-select all 3D solids or blocks at once; each object becomes its own size variant ordered Left-to-Right.">
+                                    <TextBlock Text="Select All (Auto L-&gt;R)" VerticalAlignment="Center"/>
+                                </Button>
+
                                 <Button x:Name="PickSolidsOrderButton" Height="28" Padding="11,0" Margin="0,0,6,0"
                                         Style="{StaticResource RevoSecondaryButtonStyle}"
                                         Click="PickSolidsOrderButton_Click"
                                         ToolTip="Pick one 3D Solid or Block per size variant in exact order (#1 = Master).">
-                                    <TextBlock Text="Pick Solids in Order" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Pick One by One" VerticalAlignment="Center"/>
                                 </Button>
 
-                                <Button x:Name="PickMultiSolidButton" Height="28" Padding="11,0" Margin="0,0,6,0"
+                                <Button x:Name="PickMultiSolidButton" Height="28" Padding="11,0" Margin="0,0,8,0"
                                         Style="{StaticResource RevoSecondaryButtonStyle}"
                                         Click="PickMultiSolidButton_Click"
-                                        ToolTip="Window-select multiple Solid3d objects belonging to a single assembly variant (e.g. valve + stem).">
-                                    <TextBlock Text="+ Add Multi-Solid Variant" VerticalAlignment="Center"/>
-                                </Button>
-
-                                <Button x:Name="SelectMultiSolidsButton" Height="28" Padding="11,0" Margin="0,0,8,0"
-                                        Style="{StaticResource RevoSecondaryButtonStyle}"
-                                        Click="SelectMultiSolidsButton_Click"
-                                        ToolTip="Window-select all solids at once and auto-order Left-to-Right.">
-                                    <TextBlock Text="Select All (Auto L-&gt;R)" VerticalAlignment="Center"/>
+                                        ToolTip="Combine multiple touching Solid3d parts that belong to ONE single assembly variant (e.g. valve body + handle).">
+                                    <TextBlock Text="Group Assembly (1 Var)" VerticalAlignment="Center"/>
                                 </Button>
 
                                 <Border Width="1" Height="18" Margin="0,0,8,0"
