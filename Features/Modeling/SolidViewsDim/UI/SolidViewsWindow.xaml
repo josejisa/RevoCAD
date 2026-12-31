@@ -399,7 +399,7 @@
 
                             <Button x:Name="TabViewsButton" Grid.Column="0" Height="30"
                                     Content="1. 3D Solids &amp; 2D View Generation"
-                                    Style="{StaticResource PrimaryApplyButtonStyle}"
+                                    Style="{StaticResource RevoPrimaryButtonStyle}"
                                     Click="TabViewsButton_Click"/>
 
                             <Button x:Name="TabDimButton" Grid.Column="2" Height="30"
@@ -750,7 +750,7 @@
                                     Content="Generate 2D Views"
                                     Width="172" Height="30"
                                     IsDefault="True"
-                                    Style="{StaticResource PrimaryApplyButtonStyle}"
+                                    Style="{StaticResource RevoPrimaryButtonStyle}"
                                     Click="PrimaryActionButton_Click"/>
                         </StackPanel>
                     </Grid>

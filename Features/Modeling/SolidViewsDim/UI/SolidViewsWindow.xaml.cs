@@ -56,8 +56,8 @@ namespace RevoCAD.UI
             Step1Panel.Visibility = step2 ? WpfVisibility.Collapsed : WpfVisibility.Visible;
             Step2Panel.Visibility = step2 ? WpfVisibility.Visible : WpfVisibility.Collapsed;
 
-            TabViewsButton.Style = (Style)FindResource(step2 ? "RevoSecondaryButtonStyle" : "PrimaryApplyButtonStyle");
-            TabDimButton.Style = (Style)FindResource(step2 ? "PrimaryApplyButtonStyle" : "RevoSecondaryButtonStyle");
+            TabViewsButton.Style = (Style)FindResource(step2 ? "RevoSecondaryButtonStyle" : "RevoPrimaryButtonStyle");
+            TabDimButton.Style = (Style)FindResource(step2 ? "RevoPrimaryButtonStyle" : "RevoSecondaryButtonStyle");
 
             RefreshCounts();
         }
