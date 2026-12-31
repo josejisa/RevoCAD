@@ -899,7 +899,7 @@ namespace RevoCAD.Services
             return result;
         }
 
-        private static void ExplodeSolidCurvesRecursive(DBObject source, List<Entity> target)
+        private static void ExplodeSolidCurvesRecursive(Entity source, List<Entity> target)
         {
             if (source == null) return;
             var exploded = new DBObjectCollection();
@@ -912,10 +912,10 @@ namespace RevoCAD.Services
                 {
                     target.Add(cv);
                 }
-                else if (obj is Region || obj is Body || obj is Autodesk.AutoCAD.DatabaseServices.Surface)
+                else if (obj is Entity subEnt && (obj is Region || obj is Body || obj is Autodesk.AutoCAD.DatabaseServices.Surface))
                 {
-                    ExplodeSolidCurvesRecursive(obj, target);
-                    obj.Dispose();
+                    ExplodeSolidCurvesRecursive(subEnt, target);
+                    subEnt.Dispose();
                 }
                 else
                 {
