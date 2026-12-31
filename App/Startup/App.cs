@@ -16,6 +16,7 @@ using AcadApp = Autodesk.AutoCAD.ApplicationServices.Application;
 [assembly: CommandClass(typeof(SettingsCommand))]
 [assembly: CommandClass(typeof(DimPrefixSuffixCommand))]
 [assembly: CommandClass(typeof(DimTableCommand))]
+[assembly: CommandClass(typeof(SolidViewsCommand))]
 
 namespace RevoCAD.App
 {
@@ -110,6 +111,19 @@ namespace RevoCAD.App
                 tooltip: "Generate an AutoCAD dimension data table with bold headers from selected dimensions.",
                 resourceName: "RevoCAD.Resources.icon_DimTable.png"));
             tab.Panels.Add(annotationPanel);
+
+            // ============================================================
+            // 3D TOOLS PANEL
+            // ============================================================
+            var tools3dSource = new RibbonPanelSource { Title = "3D Tools" };
+            var tools3dPanel = new RibbonPanel { Source = tools3dSource };
+            tools3dSource.Items.Add(CreatePushButton(
+                id: "cmdRevoCadSolidViews",
+                text: "Solid\nViews & Dim",
+                commandName: "REVOSOLIDVIEWS",
+                tooltip: "Generate 2D Section and Plan views from 3D solids, replicate Master dimensions across size variants, and batch-export to Revit Lookup CSV.",
+                resourceName: "RevoCAD.Resources.icon_SolidViewsDim.png"));
+            tab.Panels.Add(tools3dPanel);
         }
 
         private static RibbonButton CreatePushButton(

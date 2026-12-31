@@ -1,0 +1,1065 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using Autodesk.AutoCAD.ApplicationServices;
+using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.EditorInput;
+using Autodesk.AutoCAD.Geometry;
+using RevoCAD.Models;
+using AcadApp = Autodesk.AutoCAD.ApplicationServices.Application;
+
+namespace RevoCAD.Services
+{
+    public static class SolidViewGeneratorService
+    {
+        public const string RegAppName = "REVOCAD_SOLIDVIEWS";
+        private const string CutLayerName = "REVOCAD-VIEW-CUT";
+        private const string VisibleLayerName = "REVOCAD-VIEW-VISIBLE";
+        private const string HatchLayerName = "REVOCAD-VIEW-HATCH";
+        private const string LabelLayerName = "REVOCAD-VIEW-LABEL";
+
+        public static List<SolidVariantItem> GetImpliedVariants(Document doc)
+        {
+            var result = new List<SolidVariantItem>();
+            if (doc == null) return result;
+
+            PromptSelectionResult implied = doc.Editor.SelectImplied();
+            if (implied.Status != PromptStatus.OK || implied.Value == null)
+                return result;
+
+            var candidateIds = new List<ObjectId>();
+            using (Transaction tr = doc.TransactionManager.StartTransaction())
+            {
+                foreach (SelectedObject sel in implied.Value)
+                {
+                    if (sel == null) continue;
+                    Entity ent = tr.GetObject(sel.ObjectId, OpenMode.ForRead, false) as Entity;
+                    if (IsValidSourceEntity(tr, ent))
+                        candidateIds.Add(sel.ObjectId);
+                }
+                tr.Commit();
+            }
+
+            if (candidateIds.Count == 0)
+                return result;
+
+            return BuildVariantsOrderedLeftToRight(doc, candidateIds);
+        }
+
+        public static List<SolidVariantItem> PickVariantsInOrder(Document doc, IList<SolidVariantItem> existing)
+        {
+            var result = new List<SolidVariantItem>();
+            if (doc == null) return result;
+
+            var usedIds = new HashSet<ObjectId>();
+            if (existing != null)
+            {
+                foreach (SolidVariantItem item in existing)
+                {
+                    result.Add(item);
+                    foreach (ObjectId id in item.SourceEntityIds)
+                        usedIds.Add(id);
+                }
+            }
+
+            HighlightVariantEntities(doc, result, true);
+            try
+            {
+                while (true)
+                {
+                    int nextNum = result.Count + 1;
+                    var opts = new PromptEntityOptions($"\nSelect 3D Solid or Block for Variant #{nextNum} (Enter/Esc to finish): ");
+                    opts.SetRejectMessage("\nOnly Solid3d or BlockReference entities containing 3D solids are allowed.");
+                    opts.AddAllowedClass(typeof(Solid3d), false);
+                    opts.AddAllowedClass(typeof(BlockReference), false);
+                    opts.AllowNone = true;
+
+                    PromptEntityResult per = doc.Editor.GetEntity(opts);
+                    if (per.Status != PromptStatus.OK)
+                        break;
+
+                    if (usedIds.Contains(per.ObjectId))
+                    {
+                        doc.Editor.WriteMessage("\nThat entity is already assigned to a variant.");
+                        continue;
+                    }
+
+                    using (Transaction tr = doc.TransactionManager.StartTransaction())
+                    {
+                        Entity ent = tr.GetObject(per.ObjectId, OpenMode.ForRead, false) as Entity;
+                        if (!IsValidSourceEntity(tr, ent))
+                        {
+                            doc.Editor.WriteMessage("\nSelected block contains no Solid3d geometry.");
+                            tr.Commit();
+                            continue;
+                        }
+
+                        SolidVariantItem item = CreateVariantFromEntityIds(tr, new List<ObjectId> { per.ObjectId }, result.Count + 1);
+                        tr.Commit();
+                        if (item != null)
+                        {
+                            usedIds.Add(per.ObjectId);
+                            result.Add(item);
+                            HighlightVariantEntities(doc, new[] { item }, true);
+                            doc.Editor.WriteMessage($"\nAdded Variant #{item.Order}: {item.SourceSummary}");
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                HighlightVariantEntities(doc, result, false);
+            }
+
+            return result;
+        }
+
+        public static SolidVariantItem PickMultiSolidVariant(Document doc, int nextOrder)
+        {
+            if (doc == null) return null;
+
+            var pso = new PromptSelectionOptions
+            {
+                MessageForAdding = $"\nSelect all 3D Solids / Blocks belonging to Variant #{nextOrder}: "
+            };
+            var filter = new SelectionFilter(new[]
+            {
+                new TypedValue((int)DxfCode.Operator, "<OR"),
+                new TypedValue((int)DxfCode.Start, "3DSOLID"),
+                new TypedValue((int)DxfCode.Start, "INSERT"),
+                new TypedValue((int)DxfCode.Operator, "OR>")
+            });
+
+            PromptSelectionResult psr = doc.Editor.GetSelection(pso, filter);
+            if (psr.Status != PromptStatus.OK || psr.Value == null)
+                return null;
+
+            var ids = new List<ObjectId>();
+            using (Transaction tr = doc.TransactionManager.StartTransaction())
+            {
+                foreach (SelectedObject sel in psr.Value)
+                {
+                    if (sel == null) continue;
+                    Entity ent = tr.GetObject(sel.ObjectId, OpenMode.ForRead, false) as Entity;
+                    if (IsValidSourceEntity(tr, ent))
+                        ids.Add(sel.ObjectId);
+                }
+
+                if (ids.Count == 0)
+                {
+                    tr.Commit();
+                    return null;
+                }
+
+                SolidVariantItem item = CreateVariantFromEntityIds(tr, ids, nextOrder);
+                tr.Commit();
+                return item;
+            }
+        }
+
+        public static List<SolidVariantItem> SelectMultipleVariantsAutoOrder(Document doc)
+        {
+            var result = new List<SolidVariantItem>();
+            if (doc == null) return result;
+
+            var pso = new PromptSelectionOptions
+            {
+                MessageForAdding = "\nWindow-select 3D Solids or Blocks (auto-sorted Left-to-Right): "
+            };
+            var filter = new SelectionFilter(new[]
+            {
+                new TypedValue((int)DxfCode.Operator, "<OR"),
+                new TypedValue((int)DxfCode.Start, "3DSOLID"),
+                new TypedValue((int)DxfCode.Start, "INSERT"),
+                new TypedValue((int)DxfCode.Operator, "OR>")
+            });
+
+            PromptSelectionResult psr = doc.Editor.GetSelection(pso, filter);
+            if (psr.Status != PromptStatus.OK || psr.Value == null)
+                return result;
+
+            var ids = new List<ObjectId>();
+            using (Transaction tr = doc.TransactionManager.StartTransaction())
+            {
+                foreach (SelectedObject sel in psr.Value)
+                {
+                    if (sel == null) continue;
+                    Entity ent = tr.GetObject(sel.ObjectId, OpenMode.ForRead, false) as Entity;
+                    if (IsValidSourceEntity(tr, ent))
+                        ids.Add(sel.ObjectId);
+                }
+                tr.Commit();
+            }
+
+            return BuildVariantsOrderedLeftToRight(doc, ids);
+        }
+
+        private static List<SolidVariantItem> BuildVariantsOrderedLeftToRight(Document doc, IList<ObjectId> entityIds)
+        {
+            var rawItems = new List<SolidVariantItem>();
+            if (doc == null || entityIds == null || entityIds.Count == 0)
+                return rawItems;
+
+            using (Transaction tr = doc.TransactionManager.StartTransaction())
+            {
+                foreach (ObjectId id in entityIds)
+                {
+                    SolidVariantItem item = CreateVariantFromEntityIds(tr, new List<ObjectId> { id }, rawItems.Count + 1);
+                    if (item != null)
+                        rawItems.Add(item);
+                }
+                tr.Commit();
+            }
+
+            rawItems.Sort((a, b) =>
+            {
+                int cmpX = a.SourceCenter.X.CompareTo(b.SourceCenter.X);
+                if (Math.Abs(a.SourceCenter.X - b.SourceCenter.X) > 1e-3)
+                    return cmpX;
+                return a.SourceCenter.Y.CompareTo(b.SourceCenter.Y);
+            });
+
+            for (int i = 0; i < rawItems.Count; i++)
+            {
+                rawItems[i].Order = i + 1;
+                rawItems[i].VariantName = i == 0 ? "Size 1 (Master)" : $"Size {i + 1}";
+            }
+
+            return rawItems;
+        }
+
+        private static SolidVariantItem CreateVariantFromEntityIds(Transaction tr, List<ObjectId> ids, int order)
+        {
+            if (ids == null || ids.Count == 0) return null;
+
+            List<Solid3d> clones = CollectTransformedSolidClones(tr, ids);
+            try
+            {
+                if (clones.Count == 0)
+                    return null;
+
+                Extents3d combined = ComputeCombinedExtents(clones);
+                double w = Math.Max(0.0, combined.MaxPoint.X - combined.MinPoint.X);
+                double d = Math.Max(0.0, combined.MaxPoint.Y - combined.MinPoint.Y);
+                double h = Math.Max(0.0, combined.MaxPoint.Z - combined.MinPoint.Z);
+                var center = new Point3d(
+                    (combined.MinPoint.X + combined.MaxPoint.X) * 0.5,
+                    (combined.MinPoint.Y + combined.MaxPoint.Y) * 0.5,
+                    (combined.MinPoint.Z + combined.MaxPoint.Z) * 0.5);
+
+                string summary = ids.Count == 1
+                    ? (clones.Count == 1 ? "1 Solid3d" : $"Block ({clones.Count} solids)")
+                    : $"{ids.Count} Solids grouped";
+
+                return new SolidVariantItem
+                {
+                    Order = order,
+                    VariantName = order == 1 ? "Size 1 (Master)" : $"Size {order}",
+                    SourceEntityIds = new List<ObjectId>(ids),
+                    SourceSummary = summary,
+                    BoundsSummary = $"{w:0.##} x {d:0.##} x {h:0.##}",
+                    BoxWidth = w,
+                    BoxDepth = d,
+                    BoxHeight = h,
+                    SourceCenter = center,
+                    ViewsStatus = "Pending",
+                    DimStatus = order == 1 ? "Master (awaiting dims)" : "Pending"
+                };
+            }
+            finally
+            {
+                foreach (Solid3d s in clones)
+                    s.Dispose();
+            }
+        }
+
+        public static Point3d? PromptPlacementOrigin(Document doc, Point3d suggestedOrigin)
+        {
+            if (doc == null) return null;
+            var ppo = new PromptPointOptions("\nPick top-left insertion point for generated 2D views (Enter for auto below solids): ")
+            {
+                AllowNone = true,
+                UseBasePoint = false
+            };
+
+            PromptPointResult ppr = doc.Editor.GetPoint(ppo);
+            if (ppr.Status == PromptStatus.OK)
+                return ppr.Value;
+            if (ppr.Status == PromptStatus.None)
+                return suggestedOrigin;
+            return null;
+        }
+
+        public static int GenerateViewsForVariants(
+            Document doc,
+            IList<SolidVariantItem> variants,
+            ViewGenerationOptions options,
+            Point3d originPoint,
+            out string statusMessage)
+        {
+            statusMessage = string.Empty;
+            if (doc == null || variants == null || variants.Count == 0)
+                return 0;
+
+            int generatedViews = 0;
+
+            using (doc.LockDocument())
+            using (Transaction tr = doc.TransactionManager.StartTransaction())
+            {
+                Database db = doc.Database;
+                EnsureRegApp(db, tr, RegAppName);
+                EnsureLayer(db, tr, CutLayerName, 7);
+                EnsureLayer(db, tr, VisibleLayerName, 7);
+                EnsureLayer(db, tr, HatchLayerName, 252);
+                EnsureLayer(db, tr, LabelLayerName, 4);
+
+                var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForWrite);
+                var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
+
+                double maxSpanX = 1.0;
+                double maxSectionH = 1.0;
+                double maxPlanH = 1.0;
+
+                foreach (SolidVariantItem v in variants)
+                {
+                    double viewW = string.Equals(options.SectionDirection, "LeftYZ", StringComparison.OrdinalIgnoreCase)
+                        ? Math.Max(v.BoxDepth, v.BoxWidth)
+                        : v.BoxWidth;
+                    maxSpanX = Math.Max(maxSpanX, viewW);
+                    maxSectionH = Math.Max(maxSectionH, v.BoxHeight);
+                    maxPlanH = Math.Max(maxPlanH, v.BoxDepth);
+                }
+
+                double stepX = maxSpanX * (1.0 + Math.Max(0.25, options.ColumnGapFactor));
+                double rowGap = Math.Max(maxSectionH, maxPlanH) * Math.Max(0.35, options.RowGapFactor);
+                double sectionCenterY = originPoint.Y - maxSectionH * 0.5;
+                double planCenterY = options.GenerateSideSection
+                    ? originPoint.Y - maxSectionH - rowGap - maxPlanH * 0.5
+                    : originPoint.Y - maxPlanH * 0.5;
+
+                string batchStamp = DateTime.Now.ToString("HHmmss", CultureInfo.InvariantCulture);
+
+                for (int i = 0; i < variants.Count; i++)
+                {
+                    SolidVariantItem variant = variants[i];
+                    List<Solid3d> clones = CollectTransformedSolidClones(tr, variant.SourceEntityIds);
+                    if (clones.Count == 0)
+                    {
+                        variant.ViewsStatus = "No Solid3d";
+                        continue;
+                    }
+
+                    Extents3d bounds = ComputeCombinedExtents(clones);
+                    double colCenterX = originPoint.X + i * stepX + maxSpanX * 0.5;
+
+                    bool hasSection = false;
+                    bool hasPlan = false;
+
+                    // Prepare temporary unified solid (or per-solid fallback) for reliable Section2d
+                    List<Solid3d> preparedSolids = PrepareUnifiedOrIndividualSolids(clones);
+                    var tempDbSolidIds = new List<ObjectId>();
+                    try
+                    {
+                        foreach (Solid3d s in preparedSolids)
+                        {
+                            ObjectId id = ms.AppendEntity(s);
+                            tr.AddNewlyCreatedDBObject(s, true);
+                            tempDbSolidIds.Add(id);
+                        }
+
+                        if (options.GenerateSideSection)
+                        {
+                            List<Entity> secEnts = ExtractSection2dEntities(
+                                tr,
+                                ms,
+                                tempDbSolidIds,
+                                bounds,
+                                isPlanView: false,
+                                options: options);
+
+                            if (secEnts.Count > 0)
+                            {
+                                ObjectId viewId = PlaceGeneratedView(
+                                    tr,
+                                    bt,
+                                    ms,
+                                    secEnts,
+                                    new Point3d(colCenterX, sectionCenterY, 0.0),
+                                    $"REVO_V{variant.Order}_SEC_{batchStamp}",
+                                    variant,
+                                    "Section",
+                                    options);
+                                variant.SectionViewId = viewId;
+                                hasSection = !viewId.IsNull;
+                                if (hasSection) generatedViews++;
+                            }
+                        }
+
+                        if (options.GenerateFloorPlan)
+                        {
+                            List<Entity> planEnts = ExtractSection2dEntities(
+                                tr,
+                                ms,
+                                tempDbSolidIds,
+                                bounds,
+                                isPlanView: true,
+                                options: options);
+
+                            if (planEnts.Count > 0)
+                            {
+                                ObjectId viewId = PlaceGeneratedView(
+                                    tr,
+                                    bt,
+                                    ms,
+                                    planEnts,
+                                    new Point3d(colCenterX, planCenterY, 0.0),
+                                    $"REVO_V{variant.Order}_PLAN_{batchStamp}",
+                                    variant,
+                                    "Plan",
+                                    options);
+                                variant.PlanViewId = viewId;
+                                hasPlan = !viewId.IsNull;
+                                if (hasPlan) generatedViews++;
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        foreach (ObjectId tid in tempDbSolidIds)
+                        {
+                            if (!tid.IsNull && !tid.IsErased)
+                            {
+                                var ent = tr.GetObject(tid, OpenMode.ForWrite, false) as Entity;
+                                ent?.Erase(true);
+                            }
+                        }
+                    }
+
+                    if (hasSection && hasPlan) variant.ViewsStatus = "Section + Plan";
+                    else if (hasSection) variant.ViewsStatus = "Section Only";
+                    else if (hasPlan) variant.ViewsStatus = "Plan Only";
+                    else variant.ViewsStatus = "Failed";
+                }
+
+                tr.Commit();
+            }
+
+            doc.Editor.Regen();
+            statusMessage = $"Generated {generatedViews} 2D view(s) across {variants.Count} variant(s).";
+            return generatedViews;
+        }
+
+        private static List<Entity> ExtractSection2dEntities(
+            Transaction tr,
+            BlockTableRecord ms,
+            List<ObjectId> tempSolidIds,
+            Extents3d bounds,
+            bool isPlanView,
+            ViewGenerationOptions options)
+        {
+            var collected = new List<Entity>();
+            if (tempSolidIds.Count == 0) return collected;
+
+            double dx = Math.Max(0.1, bounds.MaxPoint.X - bounds.MinPoint.X);
+            double dy = Math.Max(0.1, bounds.MaxPoint.Y - bounds.MinPoint.Y);
+            double dz = Math.Max(0.1, bounds.MaxPoint.Z - bounds.MinPoint.Z);
+            double pad = Math.Max(dx, Math.Max(dy, dz)) * 0.25 + 0.5;
+            double cx = (bounds.MinPoint.X + bounds.MaxPoint.X) * 0.5;
+            double cy = (bounds.MinPoint.Y + bounds.MaxPoint.Y) * 0.5;
+            double cz = (bounds.MinPoint.Z + bounds.MaxPoint.Z) * 0.5;
+
+            var pts = new Point3dCollection();
+            Vector3d verticalDir;
+            double depthAbove;
+            double depthBelow;
+            bool includeCutBoundary;
+            bool includeCutHatch;
+
+            if (!isPlanView)
+            {
+                double ratio = Clamp01(options.SectionCutOffsetRatio);
+                includeCutBoundary = true;
+                includeCutHatch = options.IncludeSectionHatch;
+                verticalDir = Vector3d.ZAxis;
+
+                if (string.Equals(options.SectionDirection, "LeftYZ", StringComparison.OrdinalIgnoreCase))
+                {
+                    double cutX = bounds.MinPoint.X + dx * ratio;
+                    pts.Add(new Point3d(cutX, bounds.MinPoint.Y - pad, cz));
+                    pts.Add(new Point3d(cutX, bounds.MaxPoint.Y + pad, cz));
+                    depthAbove = dx * 2.0 + 1.0;
+                    depthBelow = dx * 2.0 + 1.0;
+                }
+                else
+                {
+                    double cutY = bounds.MinPoint.Y + dy * ratio;
+                    pts.Add(new Point3d(bounds.MinPoint.X - pad, cutY, cz));
+                    pts.Add(new Point3d(bounds.MaxPoint.X + pad, cutY, cz));
+                    depthAbove = dy * 2.0 + 1.0;
+                    depthBelow = dy * 2.0 + 1.0;
+                }
+            }
+            else
+            {
+                bool isMidCut = string.Equals(options.PlanMode, "MidCut", StringComparison.OrdinalIgnoreCase);
+                double cutZ = isMidCut
+                    ? bounds.MinPoint.Z + dz * Clamp01(options.PlanCutOffsetRatio)
+                    : bounds.MaxPoint.Z + 0.05;
+
+                pts.Add(new Point3d(bounds.MinPoint.X - pad, cy, cutZ));
+                pts.Add(new Point3d(bounds.MaxPoint.X + pad, cy, cutZ));
+                verticalDir = Vector3d.YAxis;
+                depthAbove = dz * 2.0 + 1.0;
+                depthBelow = dz * 2.0 + 1.0;
+                includeCutBoundary = isMidCut;
+                includeCutHatch = isMidCut && options.IncludeSectionHatch;
+            }
+
+            foreach (ObjectId solidId in tempSolidIds)
+            {
+                var solid = tr.GetObject(solidId, OpenMode.ForRead, false) as Solid3d;
+                if (solid == null) continue;
+
+                List<Entity> pass = RunSection2dOnce(
+                    tr, ms, solid, solidId, pts, verticalDir,
+                    depthAbove, depthBelow,
+                    includeCutBoundary, includeCutHatch,
+                    useBackground: true, useForeground: false);
+
+                if (pass.Count == 0)
+                {
+                    // Fallback: try foreground geometry if viewing normal flipped
+                    pass = RunSection2dOnce(
+                        tr, ms, solid, solidId, pts, verticalDir,
+                        depthAbove, depthBelow,
+                        includeCutBoundary, includeCutHatch,
+                        useBackground: false, useForeground: true);
+                }
+
+                // Fallback for cut section boundary using exact ACIS GetSection(Plane)
+                if (!isPlanView && pass.Count == 0)
+                {
+                    Vector3d lineDir = (pts[1] - pts[0]).GetNormal();
+                    Vector3d planeNormal = lineDir.CrossProduct(verticalDir).GetNormal();
+                    var cutPlane = new Plane(pts[0], planeNormal);
+                    using (Region reg = solid.GetSection(cutPlane))
+                    {
+                        if (reg != null)
+                        {
+                            var exploded = new DBObjectCollection();
+                            reg.Explode(exploded);
+                            foreach (DBObject obj in exploded)
+                            {
+                                if (obj is Entity ent)
+                                {
+                                    ent.Layer = CutLayerName;
+                                    pass.Add(ent);
+                                }
+                                else
+                                {
+                                    obj.Dispose();
+                                }
+                            }
+                        }
+                    }
+                }
+
+                collected.AddRange(pass);
+            }
+
+            FlattenEntitiesToXYAndCenter(collected);
+            return collected;
+        }
+
+        private static List<Entity> RunSection2dOnce(
+            Transaction tr,
+            BlockTableRecord ms,
+            Solid3d solid,
+            ObjectId solidId,
+            Point3dCollection pts,
+            Vector3d verticalDir,
+            double depthAbove,
+            double depthBelow,
+            bool includeCutBoundary,
+            bool includeCutHatch,
+            bool useBackground,
+            bool useForeground)
+        {
+            var result = new List<Entity>();
+            var sec = new Section(pts, verticalDir)
+            {
+                State = SectionState.Plane
+            };
+            ObjectId secId = ms.AppendEntity(sec);
+            tr.AddNewlyCreatedDBObject(sec, true);
+
+            try
+            {
+                sec.SetHeight(SectionHeight.HeightAboveSectionLine, depthAbove);
+                sec.SetHeight(SectionHeight.HeightBelowSectionLine, depthBelow);
+
+                var ss = (SectionSettings)tr.GetObject(sec.Settings, OpenMode.ForWrite);
+                ss.CurrentSectionType = SectionType.Section2d;
+
+                var oic = new ObjectIdCollection { solidId };
+                ss.SetSourceObjects(SectionType.Section2d, oic);
+
+                ss.SetVisibility(SectionType.Section2d, SectionGeometry.IntersectionBoundary, includeCutBoundary);
+                ss.SetVisibility(SectionType.Section2d, SectionGeometry.IntersectionFill, includeCutHatch);
+                ss.SetVisibility(SectionType.Section2d, SectionGeometry.BackgroundGeometry, useBackground);
+                ss.SetHiddenLine(SectionType.Section2d, SectionGeometry.BackgroundGeometry, false);
+                ss.SetVisibility(SectionType.Section2d, SectionGeometry.ForegroundGeometry, useForeground);
+                ss.SetHiddenLine(SectionType.Section2d, SectionGeometry.ForegroundGeometry, false);
+                ss.SetVisibility(SectionType.Section2d, SectionGeometry.CurveTangencyLines, true);
+
+                ss.SetGenerationOptions(
+                    SectionType.Section2d,
+                    SectionGeneration.SourceSelectedObjects | SectionGeneration.DestinationFile);
+
+                Array flEnts, bgEnts, fgEnts, ftEnts, ctEnts;
+                sec.GenerateSectionGeometry(solid, out flEnts, out bgEnts, out fgEnts, out ftEnts, out ctEnts);
+
+                CollectArrayEntities(flEnts, CutLayerName, result);
+                CollectArrayEntities(bgEnts, VisibleLayerName, result);
+                CollectArrayEntities(fgEnts, VisibleLayerName, result);
+                CollectArrayEntities(ftEnts, HatchLayerName, result);
+                CollectArrayEntities(ctEnts, VisibleLayerName, result);
+            }
+            catch (System.Exception)
+            {
+                foreach (Entity e in result)
+                    e.Dispose();
+                result.Clear();
+            }
+            finally
+            {
+                if (!sec.IsErased)
+                    sec.Erase(true);
+            }
+
+            return result;
+        }
+
+        private static void CollectArrayEntities(Array arr, string defaultLayer, List<Entity> target)
+        {
+            if (arr == null) return;
+            foreach (object obj in arr)
+            {
+                if (!(obj is Entity ent)) continue;
+
+                if (ent is BlockReference br)
+                {
+                    var exploded = new DBObjectCollection();
+                    try { br.Explode(exploded); }
+                    catch (System.Exception) { }
+                    br.Dispose();
+
+                    foreach (DBObject sub in exploded)
+                    {
+                        if (sub is Entity subEnt)
+                        {
+                            AssignViewEntityStyle(subEnt, defaultLayer);
+                            target.Add(subEnt);
+                        }
+                        else
+                        {
+                            sub.Dispose();
+                        }
+                    }
+                }
+                else
+                {
+                    AssignViewEntityStyle(ent, defaultLayer);
+                    target.Add(ent);
+                }
+            }
+        }
+
+        private static void AssignViewEntityStyle(Entity ent, string defaultLayer)
+        {
+            if (ent is Hatch)
+            {
+                ent.Layer = HatchLayerName;
+                ent.ColorIndex = 252;
+            }
+            else
+            {
+                ent.Layer = defaultLayer;
+                ent.ColorIndex = 256; // ByLayer
+            }
+        }
+
+        private static void FlattenEntitiesToXYAndCenter(List<Entity> entities)
+        {
+            if (entities == null || entities.Count == 0) return;
+
+            Extents3d? rawBounds = TryGetCombinedExtents(entities);
+            if (!rawBounds.HasValue) return;
+
+            double dx = rawBounds.Value.MaxPoint.X - rawBounds.Value.MinPoint.X;
+            double dy = rawBounds.Value.MaxPoint.Y - rawBounds.Value.MinPoint.Y;
+            double dz = rawBounds.Value.MaxPoint.Z - rawBounds.Value.MinPoint.Z;
+
+            Matrix3d toXY = Matrix3d.Identity;
+            if (dz <= 1e-4)
+            {
+                // Already flat in XY
+                toXY = Matrix3d.Displacement(new Vector3d(0, 0, -rawBounds.Value.MinPoint.Z));
+            }
+            else if (dy <= 1e-4)
+            {
+                // Lies in XZ plane -> map (X, Z, -Y) onto (X, Y, Z)
+                toXY = Matrix3d.AlignCoordinateSystem(
+                    new Point3d(0, rawBounds.Value.MinPoint.Y, 0),
+                    Vector3d.XAxis,
+                    Vector3d.ZAxis,
+                    -Vector3d.YAxis,
+                    Point3d.Origin,
+                    Vector3d.XAxis,
+                    Vector3d.YAxis,
+                    Vector3d.ZAxis);
+            }
+            else if (dx <= 1e-4)
+            {
+                // Lies in YZ plane -> map (Y, Z, X) onto (X, Y, Z)
+                toXY = Matrix3d.AlignCoordinateSystem(
+                    new Point3d(rawBounds.Value.MinPoint.X, 0, 0),
+                    Vector3d.YAxis,
+                    Vector3d.ZAxis,
+                    Vector3d.XAxis,
+                    Point3d.Origin,
+                    Vector3d.XAxis,
+                    Vector3d.YAxis,
+                    Vector3d.ZAxis);
+            }
+
+            if (!toXY.IsEqualTo(Matrix3d.Identity))
+            {
+                foreach (Entity ent in entities)
+                {
+                    try { ent.TransformBy(toXY); }
+                    catch (System.Exception) { }
+                }
+            }
+
+            Extents3d? xyBounds = TryGetCombinedExtents(entities);
+            if (!xyBounds.HasValue) return;
+
+            double cx = (xyBounds.Value.MinPoint.X + xyBounds.Value.MaxPoint.X) * 0.5;
+            double cy = (xyBounds.Value.MinPoint.Y + xyBounds.Value.MaxPoint.Y) * 0.5;
+            double cz = xyBounds.Value.MinPoint.Z;
+
+            Matrix3d centerToOrigin = Matrix3d.Displacement(new Vector3d(-cx, -cy, -cz));
+            foreach (Entity ent in entities)
+            {
+                try { ent.TransformBy(centerToOrigin); }
+                catch (System.Exception) { }
+            }
+        }
+
+        private static ObjectId PlaceGeneratedView(
+            Transaction tr,
+            BlockTable bt,
+            BlockTableRecord ms,
+            List<Entity> centeredEntities,
+            Point3d insertCenter,
+            string blockName,
+            SolidVariantItem variant,
+            string viewKind,
+            ViewGenerationOptions options)
+        {
+            if (centeredEntities == null || centeredEntities.Count == 0)
+                return ObjectId.Null;
+
+            Extents3d? localBounds = TryGetCombinedExtents(centeredEntities);
+            double localMinY = localBounds?.MinPoint.Y ?? 0.0;
+            double localHeight = localBounds.HasValue
+                ? Math.Max(0.1, localBounds.Value.MaxPoint.Y - localBounds.Value.MinPoint.Y)
+                : 1.0;
+
+            if (options.GroupViewsAsBlocks)
+            {
+                string uniqueName = EnsureUniqueBlockName(bt, blockName);
+                var btr = new BlockTableRecord { Name = uniqueName };
+                ObjectId btrId = bt.Add(btr);
+                tr.AddNewlyCreatedDBObject(btr, true);
+
+                foreach (Entity ent in centeredEntities)
+                {
+                    btr.AppendEntity(ent);
+                    tr.AddNewlyCreatedDBObject(ent, true);
+                }
+
+                var br = new BlockReference(insertCenter, btrId);
+                ObjectId brId = ms.AppendEntity(br);
+                tr.AddNewlyCreatedDBObject(br, true);
+
+                AttachViewXData(br, variant.Order, variant.VariantName, viewKind);
+
+                if (options.AddViewLabels)
+                {
+                    double textH = Math.Max(0.08, Math.Min(localHeight * 0.14, 0.35));
+                    var label = new DBText
+                    {
+                        TextString = $"{variant.Order}. {variant.VariantName} · {viewKind.ToUpperInvariant()}",
+                        Height = textH,
+                        Layer = LabelLayerName,
+                        HorizontalMode = TextHorizontalMode.TextCenter,
+                        VerticalMode = TextVerticalMode.TextTop,
+                        Position = new Point3d(insertCenter.X, insertCenter.Y + localMinY - textH * 1.4, 0.0),
+                        AlignmentPoint = new Point3d(insertCenter.X, insertCenter.Y + localMinY - textH * 1.4, 0.0)
+                    };
+                    ms.AppendEntity(label);
+                    tr.AddNewlyCreatedDBObject(label, true);
+                }
+
+                return brId;
+            }
+            else
+            {
+                Matrix3d move = Matrix3d.Displacement(insertCenter.GetAsVector());
+                foreach (Entity ent in centeredEntities)
+                {
+                    ent.TransformBy(move);
+                    ms.AppendEntity(ent);
+                    tr.AddNewlyCreatedDBObject(ent, true);
+                }
+                return ObjectId.Null;
+            }
+        }
+
+        private static string EnsureUniqueBlockName(BlockTable bt, string baseName)
+        {
+            string clean = SanitizeSymbolName(baseName);
+            if (!bt.Has(clean)) return clean;
+            int idx = 2;
+            while (bt.Has(clean + "_" + idx))
+                idx++;
+            return clean + "_" + idx;
+        }
+
+        private static string SanitizeSymbolName(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "REVO_VIEW";
+            var chars = new char[raw.Length];
+            for (int i = 0; i < raw.Length; i++)
+            {
+                char ch = raw[i];
+                chars[i] = char.IsLetterOrDigit(ch) || ch == '_' || ch == '-' ? ch : '_';
+            }
+            return new string(chars);
+        }
+
+        private static void AttachViewXData(Entity ent, int order, string variantName, string viewKind)
+        {
+            try
+            {
+                ent.XData = new ResultBuffer(
+                    new TypedValue((int)DxfCode.ExtendedDataRegAppName, RegAppName),
+                    new TypedValue((int)DxfCode.ExtendedDataInteger32, order),
+                    new TypedValue((int)DxfCode.ExtendedDataAsciiString, variantName ?? string.Empty),
+                    new TypedValue((int)DxfCode.ExtendedDataAsciiString, viewKind ?? string.Empty));
+            }
+            catch (System.Exception) { }
+        }
+
+        public static bool TryReadViewXData(Entity ent, out int order, out string variantName, out string viewKind)
+        {
+            order = 0;
+            variantName = string.Empty;
+            viewKind = string.Empty;
+            if (ent?.XData == null) return false;
+
+            TypedValue[] vals = ent.XData.AsArray();
+            for (int i = 0; i < vals.Length; i++)
+            {
+                if (vals[i].TypeCode == (int)DxfCode.ExtendedDataRegAppName &&
+                    string.Equals(Convert.ToString(vals[i].Value), RegAppName, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (i + 1 < vals.Length) order = Convert.ToInt32(vals[i + 1].Value);
+                    if (i + 2 < vals.Length) variantName = Convert.ToString(vals[i + 2].Value) ?? string.Empty;
+                    if (i + 3 < vals.Length) viewKind = Convert.ToString(vals[i + 3].Value) ?? string.Empty;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static List<Solid3d> PrepareUnifiedOrIndividualSolids(List<Solid3d> clones)
+        {
+            var prepared = new List<Solid3d>();
+            if (clones.Count == 0) return prepared;
+
+            if (clones.Count == 1)
+            {
+                prepared.Add(clones[0]);
+                return prepared;
+            }
+
+            // Try boolean uniting clones in memory so internal occlusions clean up cleanly
+            Solid3d master = clones[0];
+            var remaining = new List<Solid3d>();
+
+            for (int i = 1; i < clones.Count; i++)
+            {
+                try
+                {
+                    master.BooleanOperation(BooleanOperationType.BoolUnite, clones[i]);
+                    clones[i].Dispose();
+                }
+                catch (System.Exception)
+                {
+                    remaining.Add(clones[i]);
+                }
+            }
+
+            prepared.Add(master);
+            prepared.AddRange(remaining);
+            return prepared;
+        }
+
+        private static List<Solid3d> CollectTransformedSolidClones(Transaction tr, IList<ObjectId> ids)
+        {
+            var result = new List<Solid3d>();
+            if (ids == null) return result;
+
+            foreach (ObjectId id in ids)
+            {
+                if (id.IsNull || id.IsErased) continue;
+                Entity ent = tr.GetObject(id, OpenMode.ForRead, false) as Entity;
+                CollectSolidsRecursive(tr, ent, Matrix3d.Identity, result);
+            }
+            return result;
+        }
+
+        private static void CollectSolidsRecursive(Transaction tr, Entity ent, Matrix3d transform, List<Solid3d> result)
+        {
+            if (ent == null || !ent.Visible) return;
+
+            if (ent is Solid3d solid)
+            {
+                var clone = solid.Clone() as Solid3d;
+                if (clone != null)
+                {
+                    if (!transform.IsEqualTo(Matrix3d.Identity))
+                        clone.TransformBy(transform);
+                    result.Add(clone);
+                }
+                return;
+            }
+
+            if (ent is BlockReference br)
+            {
+                Matrix3d nextXform = transform * br.BlockTransform;
+                var btr = tr.GetObject(br.BlockTableRecord, OpenMode.ForRead, false) as BlockTableRecord;
+                if (btr == null) return;
+
+                foreach (ObjectId subId in btr)
+                {
+                    Entity sub = tr.GetObject(subId, OpenMode.ForRead, false) as Entity;
+                    CollectSolidsRecursive(tr, sub, nextXform, result);
+                }
+            }
+        }
+
+        private static bool IsValidSourceEntity(Transaction tr, Entity ent)
+        {
+            if (ent == null || !ent.Visible) return false;
+            if (ent is Solid3d) return true;
+            if (ent is BlockReference br)
+            {
+                var btr = tr.GetObject(br.BlockTableRecord, OpenMode.ForRead, false) as BlockTableRecord;
+                if (btr == null) return false;
+                foreach (ObjectId subId in btr)
+                {
+                    Entity sub = tr.GetObject(subId, OpenMode.ForRead, false) as Entity;
+                    if (IsValidSourceEntity(tr, sub))
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        private static Extents3d ComputeCombinedExtents(IList<Solid3d> solids)
+        {
+            Extents3d ext = solids[0].GeometricExtents;
+            for (int i = 1; i < solids.Count; i++)
+                ext.AddExtents(solids[i].GeometricExtents);
+            return ext;
+        }
+
+        private static Extents3d? TryGetCombinedExtents(IList<Entity> entities)
+        {
+            Extents3d? combined = null;
+            foreach (Entity ent in entities)
+            {
+                try
+                {
+                    Extents3d e = ent.GeometricExtents;
+                    if (!combined.HasValue)
+                        combined = e;
+                    else
+                    {
+                        Extents3d tmp = combined.Value;
+                        tmp.AddExtents(e);
+                        combined = tmp;
+                    }
+                }
+                catch (System.Exception) { }
+            }
+            return combined;
+        }
+
+        private static void EnsureRegApp(Database db, Transaction tr, string regAppName)
+        {
+            var rat = (RegAppTable)tr.GetObject(db.RegAppTableId, OpenMode.ForRead);
+            if (rat.Has(regAppName)) return;
+            rat.UpgradeOpen();
+            var record = new RegAppTableRecord { Name = regAppName };
+            rat.Add(record);
+            tr.AddNewlyCreatedDBObject(record, true);
+        }
+
+        private static void EnsureLayer(Database db, Transaction tr, string layerName, short colorIndex)
+        {
+            var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+            if (lt.Has(layerName)) return;
+            lt.UpgradeOpen();
+            var ltr = new LayerTableRecord
+            {
+                Name = layerName,
+                Color = Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci, colorIndex)
+            };
+            lt.Add(ltr);
+            tr.AddNewlyCreatedDBObject(ltr, true);
+        }
+
+        public static void HighlightVariantEntities(Document doc, IEnumerable<SolidVariantItem> items, bool highlight)
+        {
+            if (doc == null || items == null) return;
+            using (Transaction tr = doc.TransactionManager.StartTransaction())
+            {
+                foreach (SolidVariantItem item in items)
+                {
+                    foreach (ObjectId id in item.SourceEntityIds)
+                    {
+                        if (id.IsNull || id.IsErased) continue;
+                        Entity ent = tr.GetObject(id, OpenMode.ForRead, false) as Entity;
+                        if (ent == null) continue;
+                        if (highlight) ent.Highlight();
+                        else ent.Unhighlight();
+                    }
+                }
+                tr.Commit();
+            }
+            doc.Editor.UpdateScreen();
+        }
+
+        private static double Clamp01(double value)
+        {
+            if (value < 0.02) return 0.02;
+            if (value > 0.98) return 0.98;
+            return value;
+        }
+    }
+}

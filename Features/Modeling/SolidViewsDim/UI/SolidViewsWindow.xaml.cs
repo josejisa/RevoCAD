@@ -1,0 +1,644 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using Autodesk.AutoCAD.ApplicationServices;
+using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.Geometry;
+using Microsoft.Win32;
+using RevoCAD.Models;
+using RevoCAD.Services;
+using RevoCAD.Shared.UI;
+using WpfVisibility = System.Windows.Visibility;
+
+namespace RevoCAD.UI
+{
+    public partial class SolidViewsWindow : Window
+    {
+        private readonly Document document;
+        private readonly ObservableCollection<SolidVariantItem> variants = new ObservableCollection<SolidVariantItem>();
+        private readonly ObservableCollection<ReplicatedDimResultItem> results = new ObservableCollection<ReplicatedDimResultItem>();
+        private List<MasterDimensionTemplate> masterTemplates = new List<MasterDimensionTemplate>();
+        private List<ObjectId> lastCreatedDimIds = new List<ObjectId>();
+        private bool isStep2Active;
+
+        public SolidViewsWindow(Document doc, IList<SolidVariantItem> initialVariants)
+        {
+            document = doc;
+            InitializeComponent();
+            ThemeService.Attach(this);
+            BrandLogoService.Attach(this, LogoImage);
+
+            string rawName = doc?.Name ?? string.Empty;
+            ActiveDrawingTextBlock.Text = string.IsNullOrWhiteSpace(rawName) ? "Untitled.dwg" : Path.GetFileName(rawName);
+            if (!string.IsNullOrWhiteSpace(rawName))
+                ActiveDrawingTextBlock.ToolTip = rawName;
+
+            if (initialVariants != null)
+            {
+                foreach (SolidVariantItem item in initialVariants)
+                    variants.Add(item);
+            }
+
+            VariantsGrid.ItemsSource = variants;
+            ResultsGrid.ItemsSource = results;
+            UpdateStepUI(step2: false);
+            RefreshCounts();
+        }
+
+        private void UpdateStepUI(bool step2)
+        {
+            isStep2Active = step2;
+            Step1Panel.Visibility = step2 ? WpfVisibility.Collapsed : WpfVisibility.Visible;
+            Step2Panel.Visibility = step2 ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+
+            TabViewsButton.Style = (Style)FindResource(step2 ? "RevoSecondaryButtonStyle" : "PrimaryApplyButtonStyle");
+            TabDimButton.Style = (Style)FindResource(step2 ? "PrimaryApplyButtonStyle" : "RevoSecondaryButtonStyle");
+
+            RefreshCounts();
+        }
+
+        private void RefreshCounts()
+        {
+            for (int i = 0; i < variants.Count; i++)
+                variants[i].Order = i + 1;
+
+            if (!isStep2Active)
+            {
+                PrimaryActionButton.Content = "Generate 2D Views";
+                PrimaryActionButton.IsEnabled = variants.Count > 0;
+                FooterSummaryText.Text = variants.Count == 0
+                    ? "RevoCAD · Select 3D solids or load existing 2D views"
+                    : $"RevoCAD · {variants.Count} variant(s) ready";
+            }
+            else
+            {
+                PrimaryActionButton.Content = "Replicate Master Dims";
+                PrimaryActionButton.IsEnabled = variants.Count >= 2 && masterTemplates.Count > 0;
+                FooterSummaryText.Text = $"RevoCAD · {variants.Count} variant(s) · {masterTemplates.Count} Master dim(s)";
+            }
+
+            BatchExportCsvButton.IsEnabled = results.Count > 0;
+        }
+
+        private void TabViewsButton_Click(object sender, RoutedEventArgs e)
+        {
+            UpdateStepUI(step2: false);
+        }
+
+        private void TabDimButton_Click(object sender, RoutedEventArgs e)
+        {
+            UpdateStepUI(step2: true);
+        }
+
+        private void PickSolidsOrderButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (document == null) return;
+            Hide();
+            try
+            {
+                List<SolidVariantItem> updated = SolidViewGeneratorService.PickVariantsInOrder(document, variants);
+                variants.Clear();
+                foreach (SolidVariantItem item in updated)
+                    variants.Add(item);
+            }
+            finally
+            {
+                Show();
+                Activate();
+                RefreshCounts();
+            }
+        }
+
+        private void PickMultiSolidButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (document == null) return;
+            Hide();
+            try
+            {
+                SolidVariantItem item = SolidViewGeneratorService.PickMultiSolidVariant(document, variants.Count + 1);
+                if (item != null)
+                    variants.Add(item);
+            }
+            finally
+            {
+                Show();
+                Activate();
+                RefreshCounts();
+            }
+        }
+
+        private void SelectMultiSolidsButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (document == null) return;
+            Hide();
+            try
+            {
+                List<SolidVariantItem> loaded = SolidViewGeneratorService.SelectMultipleVariantsAutoOrder(document);
+                if (loaded.Count > 0)
+                {
+                    variants.Clear();
+                    foreach (SolidVariantItem item in loaded)
+                        variants.Add(item);
+                }
+            }
+            finally
+            {
+                Show();
+                Activate();
+                RefreshCounts();
+            }
+        }
+
+        private void MoveUpButton_Click(object sender, RoutedEventArgs e)
+        {
+            int idx = VariantsGrid.SelectedIndex;
+            if (idx <= 0 || idx >= variants.Count) return;
+            variants.Move(idx, idx - 1);
+            VariantsGrid.SelectedIndex = idx - 1;
+            RefreshCounts();
+        }
+
+        private void MoveDownButton_Click(object sender, RoutedEventArgs e)
+        {
+            int idx = VariantsGrid.SelectedIndex;
+            if (idx < 0 || idx >= variants.Count - 1) return;
+            variants.Move(idx, idx + 1);
+            VariantsGrid.SelectedIndex = idx + 1;
+            RefreshCounts();
+        }
+
+        private void RemoveVariantButton_Click(object sender, RoutedEventArgs e)
+        {
+            int idx = VariantsGrid.SelectedIndex;
+            if (idx < 0 || idx >= variants.Count) return;
+            variants.RemoveAt(idx);
+            if (variants.Count > 0)
+                VariantsGrid.SelectedIndex = Math.Min(idx, variants.Count - 1);
+            RefreshCounts();
+        }
+
+        private void ClearVariantsButton_Click(object sender, RoutedEventArgs e)
+        {
+            variants.Clear();
+            masterTemplates.Clear();
+            results.Clear();
+            lastCreatedDimIds.Clear();
+            MasterSummaryText.Text = "Master: No dimensions selected yet";
+            RefreshCounts();
+        }
+
+        private ViewGenerationOptions ReadViewOptions()
+        {
+            double cutPct = 50.0;
+            if (double.TryParse(SectionOffsetBox?.Text?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double parsedPct))
+                cutPct = Math.Max(2.0, Math.Min(98.0, parsedPct));
+
+            double gap = 0.65;
+            if (double.TryParse(ColumnGapBox?.Text?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double parsedGap))
+                gap = Math.Max(0.25, Math.Min(3.0, parsedGap));
+
+            string secDir = Convert.ToString((SectionDirCombo?.SelectedItem as ComboBoxItem)?.Tag);
+            if (string.IsNullOrWhiteSpace(secDir)) secDir = "FrontXZ";
+
+            string planMode = Convert.ToString((PlanModeCombo?.SelectedItem as ComboBoxItem)?.Tag);
+            if (string.IsNullOrWhiteSpace(planMode)) planMode = "TopProjection";
+
+            return new ViewGenerationOptions
+            {
+                GenerateSideSection = GenerateSectionCheck?.IsChecked == true,
+                GenerateFloorPlan = GeneratePlanCheck?.IsChecked == true,
+                IncludeSectionHatch = IncludeHatchCheck?.IsChecked == true,
+                GroupViewsAsBlocks = GroupAsBlocksCheck?.IsChecked == true,
+                AddViewLabels = AddViewLabelsCheck?.IsChecked == true,
+                SectionDirection = secDir,
+                SectionCutOffsetRatio = cutPct / 100.0,
+                PlanMode = planMode,
+                ColumnGapFactor = gap
+            };
+        }
+
+        private Point3d ComputeSuggestedOrigin()
+        {
+            if (variants.Count == 0) return Point3d.Origin;
+
+            double minX = double.MaxValue;
+            double minY = double.MaxValue;
+            double maxD = 1.0;
+
+            foreach (SolidVariantItem v in variants)
+            {
+                double left = v.SourceCenter.X - v.BoxWidth * 0.5;
+                double front = v.SourceCenter.Y - v.BoxDepth * 0.5;
+                if (left < minX) minX = left;
+                if (front < minY) minY = front;
+                if (v.BoxDepth > maxD) maxD = v.BoxDepth;
+            }
+
+            return new Point3d(minX, minY - Math.Max(2.0, maxD * 2.0), 0.0);
+        }
+
+        private void PrimaryActionButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!isStep2Active)
+                ExecuteGenerateViews();
+            else
+                ExecuteReplicateDimensions();
+        }
+
+        private void ExecuteGenerateViews()
+        {
+            if (document == null || variants.Count == 0) return;
+
+            VariantsGrid?.CommitEdit(DataGridEditingUnit.Cell, true);
+            VariantsGrid?.CommitEdit(DataGridEditingUnit.Row, true);
+
+            ViewGenerationOptions options = ReadViewOptions();
+            if (!options.GenerateSideSection && !options.GenerateFloorPlan)
+            {
+                ShowDialogMessage("2D View Generation", "Enable at least Side Section or Floor Plan before generating views.", RevoDialogType.Warning);
+                return;
+            }
+
+            int generatedCount = 0;
+            string msg = string.Empty;
+            bool canceled = false;
+
+            Hide();
+            try
+            {
+                Point3d suggested = ComputeSuggestedOrigin();
+                Point3d? origin = SolidViewGeneratorService.PromptPlacementOrigin(document, suggested);
+                if (!origin.HasValue)
+                {
+                    canceled = true;
+                    return;
+                }
+
+                generatedCount = SolidViewGeneratorService.GenerateViewsForVariants(
+                    document,
+                    variants,
+                    options,
+                    origin.Value,
+                    out msg);
+            }
+            catch (Exception ex)
+            {
+                msg = "Error generating 2D views:\n\n" + ex.Message;
+                generatedCount = -1;
+            }
+            finally
+            {
+                Show();
+                Activate();
+                RefreshCounts();
+            }
+
+            if (canceled) return;
+
+            if (generatedCount < 0)
+            {
+                ShowDialogMessage("2D View Generation", msg, RevoDialogType.Error);
+                return;
+            }
+
+            if (generatedCount == 0)
+            {
+                ShowDialogMessage("2D View Generation", "No 2D geometry could be generated from the selected solids.", RevoDialogType.Warning);
+                return;
+            }
+
+            ShowDialogMessage(
+                "2D Views Generated",
+                $"{msg}\n\nNext step:\n1. Dimension ONLY Variant #1 in AutoCAD (using REVODIMTEXT for A, B, C...).\n2. Switch to Step 2 and click 'Pick Master Dims (#1)' to replicate across all variants.",
+                RevoDialogType.Success);
+            UpdateStepUI(step2: true);
+        }
+
+        private void PickExistingSectionViewsButton_Click(object sender, RoutedEventArgs e)
+        {
+            PickExistingViews("Section");
+        }
+
+        private void PickExistingPlanViewsButton_Click(object sender, RoutedEventArgs e)
+        {
+            PickExistingViews("Plan");
+        }
+
+        private void PickExistingViews(string viewKind)
+        {
+            if (document == null) return;
+            Hide();
+            try
+            {
+                List<SolidVariantItem> updated = SmartDimReplicationService.PickExistingViewsAsVariants(document, variants, viewKind);
+                variants.Clear();
+                foreach (SolidVariantItem item in updated)
+                    variants.Add(item);
+            }
+            finally
+            {
+                Show();
+                Activate();
+                RefreshCounts();
+            }
+        }
+
+        private void PickMasterDimsButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (document == null) return;
+            if (variants.Count == 0)
+            {
+                ShowDialogMessage("Pick Master Dims", "Add variants (or pick existing 2D views) before selecting Master dimensions.", RevoDialogType.Warning);
+                return;
+            }
+
+            if (variants[0].SectionViewId.IsNull && variants[0].PlanViewId.IsNull)
+            {
+                ShowDialogMessage("Pick Master Dims", "Variant #1 has no 2D views linked yet. Generate views in Step 1 or pick existing 2D view blocks first.", RevoDialogType.Warning);
+                return;
+            }
+
+            string summary = string.Empty;
+            Hide();
+            try
+            {
+                masterTemplates = SmartDimReplicationService.PickAndAnalyzeMasterDimensions(document, variants[0], out summary);
+            }
+            finally
+            {
+                Show();
+                Activate();
+                MasterSummaryText.Text = string.IsNullOrWhiteSpace(summary)
+                    ? "Master: No dimensions selected"
+                    : summary;
+                RefreshCounts();
+            }
+        }
+
+        private void ExecuteReplicateDimensions()
+        {
+            if (document == null || variants.Count < 2 || masterTemplates.Count == 0) return;
+
+            bool highlightReview = HighlightReviewCheck?.IsChecked == true;
+            List<ReplicatedDimResultItem> replicated = SmartDimReplicationService.ReplicateDimensionsToVariants(
+                document,
+                variants,
+                masterTemplates,
+                highlightReview,
+                out List<ObjectId> createdIds);
+
+            lastCreatedDimIds.AddRange(createdIds);
+            results.Clear();
+            foreach (ReplicatedDimResultItem r in replicated)
+                results.Add(r);
+
+            RefreshCounts();
+
+            int high = 0, medium = 0, review = 0, failed = 0;
+            foreach (ReplicatedDimResultItem r in replicated)
+            {
+                if (r.Confidence == "High") high++;
+                else if (r.Confidence == "Medium") medium++;
+                else if (r.Confidence == "Review") review++;
+                else if (r.Confidence == "Failed") failed++;
+            }
+
+            ShowDialogMessage(
+                "Smart Dim Replication Complete",
+                $"Created {createdIds.Count} dimension(s) across {variants.Count - 1} target variant(s):\n\n" +
+                $"• High confidence: {high}\n" +
+                $"• Medium confidence: {medium}\n" +
+                $"• Needs Review (orange): {review}\n" +
+                $"• Failed: {failed}\n\n" +
+                (review + medium > 0
+                    ? "Tip: Inspect orange/yellow dimensions in AutoCAD, adjust grips if needed, then click 'Refresh Live Measurements' before Batch Export CSV."
+                    : "All replicated dimensions matched with High confidence! Ready for 'Batch Export CSV...'."),
+                failed > 0 || review > 0 ? RevoDialogType.Warning : RevoDialogType.Success);
+        }
+
+        private void RefreshMeasureButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (document == null || results.Count == 0) return;
+            SmartDimReplicationService.RefreshLiveMeasurements(document, results);
+            ShowDialogMessage("Measurements Refreshed", "Updated all measured values directly from AutoCAD.", RevoDialogType.Information);
+        }
+
+        private void EraseReplicatedButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (document == null || lastCreatedDimIds.Count == 0) return;
+
+            var ask = new RevoDialogWindow(
+                "Undo Replicated Dimensions",
+                $"Erase {lastCreatedDimIds.Count} replicated dimension(s) created by Smart Dim? (Master Variant #1 dimensions will NOT be deleted.)",
+                RevoDialogType.Question,
+                "Erase",
+                "Cancel")
+            {
+                Owner = this
+            };
+
+            if (ask.ShowDialog() != true)
+                return;
+
+            int erased = SmartDimReplicationService.EraseCreatedDimensions(document, lastCreatedDimIds);
+            lastCreatedDimIds.Clear();
+            results.Clear();
+            for (int i = 1; i < variants.Count; i++)
+                variants[i].DimStatus = "Pending";
+
+            RefreshCounts();
+            ShowDialogMessage("Undo Complete", $"Erased {erased} replicated dimension(s).", RevoDialogType.Information);
+        }
+
+        private void BatchExportCsvButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (document == null || results.Count == 0) return;
+
+            VariantsGrid?.CommitEdit(DataGridEditingUnit.Cell, true);
+            VariantsGrid?.CommitEdit(DataGridEditingUnit.Row, true);
+            SmartDimReplicationService.RefreshLiveMeasurements(document, results);
+
+            string baseName = string.IsNullOrWhiteSpace(document.Name)
+                ? "RevitLookupTable"
+                : Path.GetFileNameWithoutExtension(document.Name);
+            string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+
+            var sfd = new SaveFileDialog
+            {
+                Title = "Batch Export Revit Lookup Table (.csv)",
+                Filter = "CSV files (*.csv)|*.csv|All files (*.*)|*.*",
+                FileName = baseName + "_Lookup.csv",
+                InitialDirectory = Directory.Exists(docs) ? docs : Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+                OverwritePrompt = false
+            };
+
+            if (sfd.ShowDialog(this) != true)
+                return;
+
+            string path = sfd.FileName;
+            bool fileExists = File.Exists(path);
+            bool updateAppend = false;
+
+            if (fileExists)
+            {
+                var modeAsk = new RevoDialogWindow(
+                    "Existing CSV Detected",
+                    "The selected CSV file already exists:\n" + path + "\n\nUpdate/Append matching rows in place, or Overwrite the file from scratch?",
+                    RevoDialogType.Question,
+                    "Update / Append",
+                    "Overwrite New")
+                {
+                    Owner = this
+                };
+                bool? choice = modeAsk.ShowDialog();
+                if (choice == null) return;
+                updateAppend = choice == true;
+            }
+
+            string revitUnit = GetDrawingRevitLengthUnit(document);
+            bool includeKey = false;
+            foreach (SolidVariantItem v in variants)
+            {
+                if (!string.IsNullOrWhiteSpace(v.LookupKeyValue))
+                {
+                    includeKey = true;
+                    break;
+                }
+            }
+
+            // Collect ordered parameter list from Master/Results
+            var orderedVars = new List<(string Name, bool IsAngular)>();
+            var seenVars = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (ReplicatedDimResultItem r in results)
+            {
+                if (!string.IsNullOrWhiteSpace(r.VariableName) && seenVars.Add(r.VariableName))
+                    orderedVars.Add((r.VariableName, r.IsAngular));
+            }
+
+            int updatedRows = 0;
+            int appendedRows = 0;
+
+            try
+            {
+                for (int vi = 0; vi < variants.Count; vi++)
+                {
+                    SolidVariantItem variant = variants[vi];
+                    var valMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (ReplicatedDimResultItem r in results)
+                    {
+                        if (r.VariantOrder == variant.Order && !string.IsNullOrWhiteSpace(r.VariableName) && r.MeasuredValue != "—")
+                            valMap[r.VariableName] = r.MeasuredValue;
+                    }
+
+                    if (valMap.Count == 0)
+                        continue;
+
+                    var cols = new List<RevitLookupColumnItem>();
+                    RevitLookupColumnItem keyCol = null;
+
+                    if (includeKey)
+                    {
+                        keyCol = new RevitLookupColumnItem
+                        {
+                            Order = 0,
+                            IsLookupKey = true,
+                            ParameterName = "DN",
+                            DataType = "length",
+                            Unit = revitUnit,
+                            Value = variant.LookupKeyValue?.Trim() ?? string.Empty
+                        };
+                        cols.Add(keyCol);
+                    }
+
+                    int ord = 1;
+                    foreach (var vSpec in orderedVars)
+                    {
+                        cols.Add(new RevitLookupColumnItem
+                        {
+                            Order = ord++,
+                            ParameterName = vSpec.Name,
+                            DataType = vSpec.IsAngular ? "angle" : "length",
+                            Unit = vSpec.IsAngular ? "degrees" : revitUnit,
+                            Value = valMap.TryGetValue(vSpec.Name, out string mVal) ? mVal : string.Empty
+                        });
+                    }
+
+                    string rowLabel = string.IsNullOrWhiteSpace(variant.VariantName)
+                        ? $"Size_{variant.Order}"
+                        : variant.VariantName.Trim();
+
+                    if (vi == 0 && (!fileExists || !updateAppend))
+                    {
+                        string dir = Path.GetDirectoryName(path);
+                        if (!string.IsNullOrEmpty(dir))
+                            Directory.CreateDirectory(dir);
+                        RevitLookupCsvService.WriteNewCsv(path, rowLabel, cols);
+                        appendedRows++;
+                    }
+                    else
+                    {
+                        RevitLookupCsvService.UpsertRowToExistingCsv(path, rowLabel, cols, keyCol, out int updatedNum);
+                        if (updatedNum > 0) updatedRows++;
+                        else appendedRows++;
+                    }
+                }
+
+                ShowDialogMessage(
+                    "Batch Revit Lookup CSV Exported",
+                    $"Saved Revit Lookup Table:\n{path}\n\n• Appended rows: {appendedRows}\n• Updated existing rows: {updatedRows}",
+                    RevoDialogType.Success);
+            }
+            catch (Exception ex)
+            {
+                ShowDialogMessage("Batch Export CSV", "Unable to write CSV file.\n\n" + ex.Message, RevoDialogType.Error);
+            }
+        }
+
+        private static string GetDrawingRevitLengthUnit(Document doc)
+        {
+            if (doc == null) return "inches";
+            switch (doc.Database.Insunits)
+            {
+                case UnitsValue.Millimeters: return "millimeters";
+                case UnitsValue.Centimeters: return "centimeters";
+                case UnitsValue.Meters: return "meters";
+                case UnitsValue.Feet: return "feet";
+                case UnitsValue.Inches:
+                default:
+                    return "inches";
+            }
+        }
+
+        private void ShowDialogMessage(string title, string message, RevoDialogType type)
+        {
+            var dlg = new RevoDialogWindow(title, message, type, "OK")
+            {
+                Owner = this
+            };
+            dlg.ShowDialog();
+        }
+
+        private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.Left) return;
+            try { DragMove(); }
+            catch (InvalidOperationException) { }
+        }
+
+        private void HelpButton_Click(object sender, RoutedEventArgs e)
+        {
+            var about = new SolidViewsAboutWindow { Owner = this };
+            about.ShowDialog();
+        }
+
+        private void CloseButton_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
+        }
+    }
+}
