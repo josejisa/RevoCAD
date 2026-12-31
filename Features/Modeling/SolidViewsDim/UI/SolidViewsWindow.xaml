@@ -420,33 +420,38 @@
                         <!-- VIEW GENERATION SETTINGS CARD -->
                         <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,8">
                             <StackPanel>
-                                <Grid Margin="0,0,0,8">
-                                    <TextBlock Text="2D View Generation Settings"
-                                               FontSize="{DynamicResource RevoTypography_Size_Section}"
-                                               FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
-                                               Foreground="{DynamicResource RevoTheme_Text_333333}"
-                                               VerticalAlignment="Center"/>
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                        <CheckBox x:Name="GenerateSectionCheck" Content="Side Section" IsChecked="True" Margin="0,0,14,0"
-                                                  Foreground="{DynamicResource RevoTheme_Text_333333}"/>
-                                        <CheckBox x:Name="GeneratePlanCheck" Content="Floor Plan" IsChecked="True" Margin="0,0,14,0"
-                                                  Foreground="{DynamicResource RevoTheme_Text_333333}"/>
-                                        <CheckBox x:Name="IncludeHatchCheck" Content="Section Hatch" IsChecked="True" Margin="0,0,14,0"
-                                                  Foreground="{DynamicResource RevoTheme_Text_333333}"/>
-                                        <CheckBox x:Name="GroupAsBlocksCheck" Content="Group as Blocks" IsChecked="True" Margin="0,0,14,0"
-                                                  Foreground="{DynamicResource RevoTheme_Text_333333}"/>
-                                        <CheckBox x:Name="AddViewLabelsCheck" Content="View Labels" IsChecked="True"
-                                                  Foreground="{DynamicResource RevoTheme_Text_333333}"/>
-                                    </StackPanel>
-                                </Grid>
+                                <TextBlock Text="2D View Generation Settings"
+                                           FontSize="{DynamicResource RevoTypography_Size_Section}"
+                                           FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                           Foreground="{DynamicResource RevoTheme_Text_333333}"
+                                           Margin="0,0,0,6"/>
+
+                                <WrapPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <CheckBox x:Name="GenerateSectionCheck" Content="Side Section" IsChecked="True" Margin="0,2,14,2"
+                                              Foreground="{DynamicResource RevoTheme_Text_333333}"/>
+                                    <CheckBox x:Name="GeneratePlanCheck" Content="Floor Plan" IsChecked="True" Margin="0,2,14,2"
+                                              Foreground="{DynamicResource RevoTheme_Text_333333}"/>
+                                    <CheckBox x:Name="IncludeHatchCheck" Content="Section Hatch" IsChecked="True" Margin="0,2,14,2"
+                                              Foreground="{DynamicResource RevoTheme_Text_333333}"/>
+                                    <CheckBox x:Name="ShowHiddenLinesCheck" Content="Hidden Lines" IsChecked="True" Margin="0,2,14,2"
+                                              Foreground="{DynamicResource RevoTheme_Text_333333}"
+                                              ToolTip="Extract internal dashed red hidden lines inside Section and Plan views."/>
+                                    <CheckBox x:Name="FlipHorizontalCheck" Content="Flip View (X)" IsChecked="False" Margin="0,2,14,2"
+                                              Foreground="{DynamicResource RevoTheme_Text_333333}"
+                                              ToolTip="Mirror generated 2D views horizontally (left-right)."/>
+                                    <CheckBox x:Name="GroupAsBlocksCheck" Content="Group as Blocks" IsChecked="True" Margin="0,2,14,2"
+                                              Foreground="{DynamicResource RevoTheme_Text_333333}"/>
+                                    <CheckBox x:Name="AddViewLabelsCheck" Content="View Labels" IsChecked="True" Margin="0,2,0,2"
+                                              Foreground="{DynamicResource RevoTheme_Text_333333}"/>
+                                </WrapPanel>
 
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="1.1*"/>
+                                        <ColumnDefinition Width="1.15*"/>
                                         <ColumnDefinition Width="10"/>
                                         <ColumnDefinition Width="0.7*"/>
                                         <ColumnDefinition Width="10"/>
-                                        <ColumnDefinition Width="1.1*"/>
+                                        <ColumnDefinition Width="1.05*"/>
                                         <ColumnDefinition Width="10"/>
                                         <ColumnDefinition Width="0.7*"/>
                                     </Grid.ColumnDefinitions>
@@ -455,7 +460,7 @@
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
-                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Section Orientation"
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Model Orientation / Section Cut"
                                                FontSize="{DynamicResource RevoTypography_Size_Support}"
                                                Foreground="{DynamicResource RevoTheme_Text_666666}" Margin="0,0,0,4"/>
                                     <TextBlock Grid.Row="0" Grid.Column="2" Text="Section Cut Position (%)"
@@ -470,8 +475,9 @@
 
                                     <ComboBox x:Name="SectionDirCombo" Grid.Row="1" Grid.Column="0" Height="28"
                                               Style="{StaticResource MinimalComboBoxStyle}">
-                                        <ComboBoxItem Content="Front Cut (X-Z · Looking -Y)" Tag="FrontXZ" IsSelected="True"/>
-                                        <ComboBoxItem Content="Side Cut (Y-Z · Looking +X)" Tag="LeftYZ"/>
+                                        <ComboBoxItem Content="Y-Up · Profile in X-Y (Cut Z)" Tag="FrontXY" IsSelected="True"/>
+                                        <ComboBoxItem Content="Z-Up · Front (X-Z · Cut Y)" Tag="FrontXZ"/>
+                                        <ComboBoxItem Content="Z-Up · Side (Y-Z · Cut X)" Tag="LeftYZ"/>
                                     </ComboBox>
 
                                     <TextBox x:Name="SectionOffsetBox" Grid.Row="1" Grid.Column="2" Height="28"

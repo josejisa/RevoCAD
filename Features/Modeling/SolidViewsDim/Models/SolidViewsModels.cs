@@ -93,16 +93,18 @@ namespace RevoCAD.Models
         public bool GenerateSideSection { get; set; } = true;
         public bool GenerateFloorPlan { get; set; } = true;
         public bool IncludeSectionHatch { get; set; } = true;
+        public bool ShowHiddenLines { get; set; } = true;
+        public bool FlipViewHorizontal { get; set; } = false;
         public bool GroupViewsAsBlocks { get; set; } = true;
         public bool AddViewLabels { get; set; } = true;
 
-        // "FrontXZ" (cut along X, looking -Y) or "LeftYZ" (cut along Y, looking +X)
-        public string SectionDirection { get; set; } = "FrontXZ";
+        // "FrontXY" (Y-Up profile in X-Y, cut Z), "FrontXZ" (Z-Up cut Y), or "LeftYZ" (Z-Up cut X)
+        public string SectionDirection { get; set; } = "FrontXY";
 
         // 0.0 .. 1.0 relative cut offset across solid thickness (0.50 = centerline)
         public double SectionCutOffsetRatio { get; set; } = 0.50;
 
-        // "TopProjection" (above solid looking down -Z) or "MidCut" (cut at Z=50%)
+        // "TopProjection" (outside solid looking down) or "MidCut" (cut at 50%)
         public string PlanMode { get; set; } = "TopProjection";
         public double PlanCutOffsetRatio { get; set; } = 0.50;
 

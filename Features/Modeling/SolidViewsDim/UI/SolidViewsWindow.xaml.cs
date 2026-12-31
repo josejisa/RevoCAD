@@ -238,7 +238,7 @@ namespace RevoCAD.UI
                 gap = Math.Max(0.25, Math.Min(3.0, parsedGap));
 
             string secDir = Convert.ToString((SectionDirCombo?.SelectedItem as ComboBoxItem)?.Tag);
-            if (string.IsNullOrWhiteSpace(secDir)) secDir = "FrontXZ";
+            if (string.IsNullOrWhiteSpace(secDir)) secDir = "FrontXY";
 
             string planMode = Convert.ToString((PlanModeCombo?.SelectedItem as ComboBoxItem)?.Tag);
             if (string.IsNullOrWhiteSpace(planMode)) planMode = "TopProjection";
@@ -248,6 +248,8 @@ namespace RevoCAD.UI
                 GenerateSideSection = GenerateSectionCheck?.IsChecked == true,
                 GenerateFloorPlan = GeneratePlanCheck?.IsChecked == true,
                 IncludeSectionHatch = IncludeHatchCheck?.IsChecked == true,
+                ShowHiddenLines = ShowHiddenLinesCheck?.IsChecked == true,
+                FlipViewHorizontal = FlipHorizontalCheck?.IsChecked == true,
                 GroupViewsAsBlocks = GroupAsBlocksCheck?.IsChecked == true,
                 AddViewLabels = AddViewLabelsCheck?.IsChecked == true,
                 SectionDirection = secDir,

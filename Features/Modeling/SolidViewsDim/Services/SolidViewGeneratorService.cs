@@ -15,8 +15,10 @@ namespace RevoCAD.Services
         public const string RegAppName = "REVOCAD_SOLIDVIEWS";
         private const string CutLayerName = "REVOCAD-VIEW-CUT";
         private const string VisibleLayerName = "REVOCAD-VIEW-VISIBLE";
+        private const string HiddenLayerName = "REVOCAD-VIEW-HIDDEN";
         private const string HatchLayerName = "REVOCAD-VIEW-HATCH";
         private const string LabelLayerName = "REVOCAD-VIEW-LABEL";
+        private const string HiddenLinetypeName = "HIDDEN";
 
         public static List<SolidVariantItem> GetImpliedVariants(Document doc)
         {
@@ -302,42 +304,56 @@ namespace RevoCAD.Services
                 return 0;
 
             int generatedViews = 0;
+            object oldFacetRes = null;
+            try { oldFacetRes = AcadApp.GetSystemVariable("FACETRES"); }
+            catch (System.Exception) { }
 
-            using (doc.LockDocument())
-            using (Transaction tr = doc.TransactionManager.StartTransaction())
+            try
             {
-                Database db = doc.Database;
-                EnsureRegApp(db, tr, RegAppName);
-                EnsureLayer(db, tr, CutLayerName, 7);
-                EnsureLayer(db, tr, VisibleLayerName, 7);
-                EnsureLayer(db, tr, HatchLayerName, 252);
-                EnsureLayer(db, tr, LabelLayerName, 4);
+                try { AcadApp.SetSystemVariable("FACETRES", 8.0); }
+                catch (System.Exception) { }
 
-                var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForWrite);
-                var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
-
-                double maxSpanX = 1.0;
-                double maxSectionH = 1.0;
-                double maxPlanH = 1.0;
-
-                foreach (SolidVariantItem v in variants)
+                using (doc.LockDocument())
+                using (Transaction tr = doc.TransactionManager.StartTransaction())
                 {
-                    double viewW = string.Equals(options.SectionDirection, "LeftYZ", StringComparison.OrdinalIgnoreCase)
-                        ? Math.Max(v.BoxDepth, v.BoxWidth)
-                        : v.BoxWidth;
-                    maxSpanX = Math.Max(maxSpanX, viewW);
-                    maxSectionH = Math.Max(maxSectionH, v.BoxHeight);
-                    maxPlanH = Math.Max(maxPlanH, v.BoxDepth);
-                }
+                    Database db = doc.Database;
+                    EnsureRegApp(db, tr, RegAppName);
+                    string hiddenLt = EnsureHiddenLinetype(db, tr);
+                    EnsureLayer(db, tr, CutLayerName, 7);
+                    EnsureLayer(db, tr, VisibleLayerName, 7);
+                    EnsureLayer(db, tr, HiddenLayerName, 1, hiddenLt);
+                    EnsureLayer(db, tr, HatchLayerName, 252);
+                    EnsureLayer(db, tr, LabelLayerName, 4);
 
-                double stepX = maxSpanX * (1.0 + Math.Max(0.25, options.ColumnGapFactor));
-                double rowGap = Math.Max(maxSectionH, maxPlanH) * Math.Max(0.35, options.RowGapFactor);
-                double sectionCenterY = originPoint.Y - maxSectionH * 0.5;
-                double planCenterY = options.GenerateSideSection
-                    ? originPoint.Y - maxSectionH - rowGap - maxPlanH * 0.5
-                    : originPoint.Y - maxPlanH * 0.5;
+                    var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForWrite);
+                    var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
 
-                string batchStamp = DateTime.Now.ToString("HHmmss", CultureInfo.InvariantCulture);
+                    double maxSpanX = 1.0;
+                    double maxSectionH = 1.0;
+                    double maxPlanH = 1.0;
+
+                    bool isFrontXY = string.Equals(options.SectionDirection, "FrontXY", StringComparison.OrdinalIgnoreCase);
+                    bool isLeftYZ = string.Equals(options.SectionDirection, "LeftYZ", StringComparison.OrdinalIgnoreCase);
+
+                    foreach (SolidVariantItem v in variants)
+                    {
+                        double viewW = isLeftYZ ? Math.Max(v.BoxDepth, v.BoxWidth) : v.BoxWidth;
+                        double secH = isFrontXY ? v.BoxDepth : v.BoxHeight;
+                        double planH = isFrontXY ? v.BoxHeight : v.BoxDepth;
+
+                        maxSpanX = Math.Max(maxSpanX, viewW);
+                        maxSectionH = Math.Max(maxSectionH, secH);
+                        maxPlanH = Math.Max(maxPlanH, planH);
+                    }
+
+                    double stepX = maxSpanX * (1.0 + Math.Max(0.25, options.ColumnGapFactor));
+                    double rowGap = Math.Max(maxSectionH, maxPlanH) * Math.Max(0.35, options.RowGapFactor);
+                    double sectionCenterY = originPoint.Y - maxSectionH * 0.5;
+                    double planCenterY = options.GenerateSideSection
+                        ? originPoint.Y - maxSectionH - rowGap - maxPlanH * 0.5
+                        : originPoint.Y - maxPlanH * 0.5;
+
+                    string batchStamp = DateTime.Now.ToString("HHmmss", CultureInfo.InvariantCulture);
 
                 for (int i = 0; i < variants.Count; i++)
                 {
@@ -463,7 +479,16 @@ namespace RevoCAD.Services
                     else variant.ViewsStatus = "Failed";
                 }
 
-                tr.Commit();
+                    tr.Commit();
+                }
+            }
+            finally
+            {
+                if (oldFacetRes != null)
+                {
+                    try { AcadApp.SetSystemVariable("FACETRES", oldFacetRes); }
+                    catch (System.Exception) { }
+                }
             }
 
             doc.Editor.Regen();
@@ -483,6 +508,9 @@ namespace RevoCAD.Services
             var collected = new List<Entity>();
             if (sourceSolidIds.Count == 0) return collected;
 
+            bool isFrontXY = string.Equals(options.SectionDirection, "FrontXY", StringComparison.OrdinalIgnoreCase);
+            bool isLeftYZ = string.Equals(options.SectionDirection, "LeftYZ", StringComparison.OrdinalIgnoreCase);
+
             foreach (ObjectId solidId in sourceSolidIds)
             {
                 var solid = tr.GetObject(solidId, OpenMode.ForRead, false) as Solid3d;
@@ -495,7 +523,9 @@ namespace RevoCAD.Services
                 double dx = Math.Max(0.1, sb.MaxPoint.X - sb.MinPoint.X);
                 double dy = Math.Max(0.1, sb.MaxPoint.Y - sb.MinPoint.Y);
                 double dz = Math.Max(0.1, sb.MaxPoint.Z - sb.MinPoint.Z);
-                double pad = Math.Max(dx, Math.Max(dy, dz)) * 0.25 + 0.5;
+                double maxDim = Math.Max(dx, Math.Max(dy, dz));
+                double pad = maxDim * 0.25 + 0.5;
+                double hiddenLtScale = Math.Max(0.04, maxDim * 0.05);
                 double cy = (sb.MinPoint.Y + sb.MaxPoint.Y) * 0.5;
                 double cz = (sb.MinPoint.Z + sb.MaxPoint.Z) * 0.5;
 
@@ -511,13 +541,23 @@ namespace RevoCAD.Services
                     double ratio = Clamp01(options.SectionCutOffsetRatio);
                     includeCutBoundary = true;
                     includeCutHatch = options.IncludeSectionHatch;
-                    verticalDir = Vector3d.ZAxis;
 
-                    if (string.Equals(options.SectionDirection, "LeftYZ", StringComparison.OrdinalIgnoreCase))
+                    if (isFrontXY)
+                    {
+                        // Y-Up models: Side Profile lies in X-Y; cut plane runs across Z thickness
+                        double cutZ = sb.MinPoint.Z + dz * ratio;
+                        pts.Add(new Point3d(sb.MinPoint.X - pad, cy, cutZ));
+                        pts.Add(new Point3d(sb.MaxPoint.X + pad, cy, cutZ));
+                        verticalDir = Vector3d.YAxis;
+                        depthAbove = dz * 2.0 + 1.0;
+                        depthBelow = dz * 2.0 + 1.0;
+                    }
+                    else if (isLeftYZ)
                     {
                         double cutX = sb.MinPoint.X + dx * ratio;
                         pts.Add(new Point3d(cutX, sb.MinPoint.Y - pad, cz));
                         pts.Add(new Point3d(cutX, sb.MaxPoint.Y + pad, cz));
+                        verticalDir = Vector3d.ZAxis;
                         depthAbove = dx * 2.0 + 1.0;
                         depthBelow = dx * 2.0 + 1.0;
                     }
@@ -526,6 +566,7 @@ namespace RevoCAD.Services
                         double cutY = sb.MinPoint.Y + dy * ratio;
                         pts.Add(new Point3d(sb.MinPoint.X - pad, cutY, cz));
                         pts.Add(new Point3d(sb.MaxPoint.X + pad, cutY, cz));
+                        verticalDir = Vector3d.ZAxis;
                         depthAbove = dy * 2.0 + 1.0;
                         depthBelow = dy * 2.0 + 1.0;
                     }
@@ -533,15 +574,33 @@ namespace RevoCAD.Services
                 else
                 {
                     bool isMidCut = string.Equals(options.PlanMode, "MidCut", StringComparison.OrdinalIgnoreCase);
-                    double cutZ = isMidCut
-                        ? sb.MinPoint.Z + dz * Clamp01(options.PlanCutOffsetRatio)
-                        : sb.MaxPoint.Z + 0.05;
 
-                    pts.Add(new Point3d(sb.MinPoint.X - pad, cy, cutZ));
-                    pts.Add(new Point3d(sb.MaxPoint.X + pad, cy, cutZ));
-                    verticalDir = Vector3d.YAxis;
-                    depthAbove = dz * 2.0 + 1.0;
-                    depthBelow = dz * 2.0 + 1.0;
+                    if (isFrontXY)
+                    {
+                        // Y-Up models: Top/Floor Plan looks from +Y down onto X-Z plane
+                        double cutY = isMidCut
+                            ? sb.MinPoint.Y + dy * Clamp01(options.PlanCutOffsetRatio)
+                            : sb.MaxPoint.Y + 0.05;
+
+                        pts.Add(new Point3d(sb.MinPoint.X - pad, cutY, cz));
+                        pts.Add(new Point3d(sb.MaxPoint.X + pad, cutY, cz));
+                        verticalDir = Vector3d.ZAxis;
+                        depthAbove = dy * 2.0 + 1.0;
+                        depthBelow = dy * 2.0 + 1.0;
+                    }
+                    else
+                    {
+                        double cutZ = isMidCut
+                            ? sb.MinPoint.Z + dz * Clamp01(options.PlanCutOffsetRatio)
+                            : sb.MaxPoint.Z + 0.05;
+
+                        pts.Add(new Point3d(sb.MinPoint.X - pad, cy, cutZ));
+                        pts.Add(new Point3d(sb.MaxPoint.X + pad, cy, cutZ));
+                        verticalDir = Vector3d.YAxis;
+                        depthAbove = dz * 2.0 + 1.0;
+                        depthBelow = dz * 2.0 + 1.0;
+                    }
+
                     includeCutBoundary = isMidCut;
                     includeCutHatch = isMidCut && options.IncludeSectionHatch;
                 }
@@ -549,7 +608,8 @@ namespace RevoCAD.Services
                 List<Entity> pass = RunSection2dOnce(
                     doc, tr, ms, solid, solidId, pts, verticalDir,
                     depthAbove, depthBelow,
-                    includeCutBoundary, includeCutHatch);
+                    includeCutBoundary, includeCutHatch,
+                    options.ShowHiddenLines, hiddenLtScale);
 
                 if (pass.Count == 0)
                 {
@@ -558,7 +618,8 @@ namespace RevoCAD.Services
                     pass = RunSection2dOnce(
                         doc, tr, ms, solid, solidId, flippedPts, verticalDir,
                         depthAbove, depthBelow,
-                        includeCutBoundary, includeCutHatch);
+                        includeCutBoundary, includeCutHatch,
+                        options.ShowHiddenLines, hiddenLtScale);
                 }
 
                 // Fallback for cut section boundary using exact ACIS GetSection(Plane)
@@ -600,6 +661,17 @@ namespace RevoCAD.Services
             }
 
             FlattenEntitiesToXYAndCenter(collected);
+
+            if (options.FlipViewHorizontal && collected.Count > 0)
+            {
+                Matrix3d mirrorX = Matrix3d.Mirroring(new Line3d(Point3d.Origin, Vector3d.YAxis));
+                foreach (Entity ent in collected)
+                {
+                    try { ent.TransformBy(mirrorX); }
+                    catch (System.Exception) { }
+                }
+            }
+
             return collected;
         }
 
@@ -614,7 +686,9 @@ namespace RevoCAD.Services
             double depthAbove,
             double depthBelow,
             bool includeCutBoundary,
-            bool includeCutHatch)
+            bool includeCutHatch,
+            bool showHiddenLines,
+            double hiddenLinetypeScale)
         {
             var result = new List<Entity>();
             var sec = new Section(pts, verticalDir)
@@ -642,7 +716,7 @@ namespace RevoCAD.Services
                 TrySetSectionVisibility(ss, SectionGeometry.IntersectionBoundary, includeCutBoundary);
                 TrySetSectionVisibility(ss, SectionGeometry.IntersectionFill, includeCutHatch);
                 TrySetSectionVisibility(ss, SectionGeometry.BackgroundGeometry, true);
-                TrySetSectionHiddenLine(ss, SectionGeometry.BackgroundGeometry, false);
+                TrySetSectionHiddenLine(ss, SectionGeometry.BackgroundGeometry, showHiddenLines);
                 TrySetSectionVisibility(ss, SectionGeometry.CurveTangencyLines, true);
 
                 ss.SetGenerationOptions(
@@ -652,11 +726,54 @@ namespace RevoCAD.Services
                 Array flEnts, bgEnts, fgEnts, ftEnts, ctEnts;
                 sec.GenerateSectionGeometry(solid, out flEnts, out bgEnts, out fgEnts, out ftEnts, out ctEnts);
 
-                CollectArrayEntities(flEnts, CutLayerName, result);
-                CollectArrayEntities(bgEnts, VisibleLayerName, result);
-                CollectArrayEntities(fgEnts, VisibleLayerName, result);
-                CollectArrayEntities(ftEnts, HatchLayerName, result);
-                CollectArrayEntities(ctEnts, VisibleLayerName, result);
+                CollectArrayEntities(flEnts, CutLayerName, result, showHiddenLines, hiddenLinetypeScale, out _);
+
+                var bgList = new List<Entity>();
+                bool anyAutoTaggedHidden = false;
+                CollectArrayEntities(bgEnts, VisibleLayerName, bgList, showHiddenLines, hiddenLinetypeScale, out anyAutoTaggedHidden);
+
+                if (showHiddenLines && bgList.Count > 0 && !anyAutoTaggedHidden)
+                {
+                    // AutoCAD left hidden entities on default linetype/color; diff against visible-only pass
+                    TrySetSectionHiddenLine(ss, SectionGeometry.BackgroundGeometry, false);
+                    Array fl2, bg2, fg2, ft2, ct2;
+                    try
+                    {
+                        sec.GenerateSectionGeometry(solid, out fl2, out bg2, out fg2, out ft2, out ct2);
+                        var visibleOnly = new List<Entity>();
+                        CollectArrayEntities(bg2, VisibleLayerName, visibleOnly, false, hiddenLinetypeScale, out _);
+                        DisposeRawEntityArray(fl2);
+                        DisposeRawEntityArray(fg2);
+                        DisposeRawEntityArray(ft2);
+                        DisposeRawEntityArray(ct2);
+
+                        var visibleSigs = new HashSet<string>(StringComparer.Ordinal);
+                        foreach (Entity ve in visibleOnly)
+                        {
+                            string sig = BuildEntityGeometrySignature(ve);
+                            if (!string.IsNullOrEmpty(sig))
+                                visibleSigs.Add(sig);
+                            ve.Dispose();
+                        }
+
+                        if (visibleSigs.Count > 0 && bgList.Count > visibleSigs.Count)
+                        {
+                            foreach (Entity be in bgList)
+                            {
+                                if (be is Hatch) continue;
+                                string sig = BuildEntityGeometrySignature(be);
+                                if (!string.IsNullOrEmpty(sig) && !visibleSigs.Contains(sig))
+                                    MarkAsHiddenLineEntity(be, hiddenLinetypeScale);
+                            }
+                        }
+                    }
+                    catch (System.Exception) { }
+                }
+
+                result.AddRange(bgList);
+                CollectArrayEntities(fgEnts, VisibleLayerName, result, showHiddenLines, hiddenLinetypeScale, out _);
+                CollectArrayEntities(ftEnts, HatchLayerName, result, false, hiddenLinetypeScale, out _);
+                CollectArrayEntities(ctEnts, VisibleLayerName, result, showHiddenLines, hiddenLinetypeScale, out _);
             }
             catch (System.Exception ex)
             {
@@ -674,6 +791,19 @@ namespace RevoCAD.Services
             return result;
         }
 
+        private static void DisposeRawEntityArray(Array arr)
+        {
+            if (arr == null) return;
+            foreach (object obj in arr)
+            {
+                if (obj is DBObject dbo)
+                {
+                    try { dbo.Dispose(); }
+                    catch (System.Exception) { }
+                }
+            }
+        }
+
         private static void TrySetSectionVisibility(SectionSettings ss, SectionGeometry geom, bool visible)
         {
             try { ss.SetVisibility(SectionType.Section2d, geom, visible); }
@@ -686,8 +816,15 @@ namespace RevoCAD.Services
             catch (System.Exception) { }
         }
 
-        private static void CollectArrayEntities(Array arr, string defaultLayer, List<Entity> target)
+        private static void CollectArrayEntities(
+            Array arr,
+            string defaultLayer,
+            List<Entity> target,
+            bool detectAutoHidden,
+            double hiddenLinetypeScale,
+            out bool foundAutoHidden)
         {
+            foundAutoHidden = false;
             if (arr == null) return;
             foreach (object obj in arr)
             {
@@ -704,7 +841,8 @@ namespace RevoCAD.Services
                     {
                         if (sub is Entity subEnt)
                         {
-                            AssignViewEntityStyle(subEnt, defaultLayer);
+                            if (AssignViewEntityStyle(subEnt, defaultLayer, detectAutoHidden, hiddenLinetypeScale))
+                                foundAutoHidden = true;
                             target.Add(subEnt);
                         }
                         else
@@ -715,24 +853,94 @@ namespace RevoCAD.Services
                 }
                 else
                 {
-                    AssignViewEntityStyle(ent, defaultLayer);
+                    if (AssignViewEntityStyle(ent, defaultLayer, detectAutoHidden, hiddenLinetypeScale))
+                        foundAutoHidden = true;
                     target.Add(ent);
                 }
             }
         }
 
-        private static void AssignViewEntityStyle(Entity ent, string defaultLayer)
+        private static bool AssignViewEntityStyle(
+            Entity ent,
+            string defaultLayer,
+            bool detectAutoHidden,
+            double hiddenLinetypeScale)
         {
             if (ent is Hatch)
             {
                 ent.Layer = HatchLayerName;
                 ent.ColorIndex = 252;
+                return false;
             }
-            else
+
+            if (detectAutoHidden && IsAutoHiddenLineEntity(ent))
             {
-                ent.Layer = defaultLayer;
-                ent.ColorIndex = 256; // ByLayer
+                MarkAsHiddenLineEntity(ent, hiddenLinetypeScale);
+                return true;
             }
+
+            ent.Layer = defaultLayer;
+            ent.ColorIndex = 256; // ByLayer
+            return false;
+        }
+
+        private static bool IsAutoHiddenLineEntity(Entity ent)
+        {
+            string lt = ent.Linetype ?? string.Empty;
+            if (lt.IndexOf("HID", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                lt.IndexOf("DASH", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                lt.IndexOf("ISO", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return true;
+            }
+
+            return ent.ColorIndex == 1;
+        }
+
+        private static void MarkAsHiddenLineEntity(Entity ent, double hiddenLinetypeScale)
+        {
+            ent.Layer = HiddenLayerName;
+            ent.ColorIndex = 256; // ByLayer (Red)
+            try { ent.Linetype = "ByLayer"; }
+            catch (System.Exception) { }
+            try { ent.LinetypeScale = hiddenLinetypeScale; }
+            catch (System.Exception) { }
+        }
+
+        private static string BuildEntityGeometrySignature(Entity ent)
+        {
+            try
+            {
+                string type = ent.GetType().Name;
+                if (ent is Circle c)
+                {
+                    return $"{type}|{c.Center.X:F3},{c.Center.Y:F3},{c.Center.Z:F3}|{c.Radius:F3}";
+                }
+                if (ent is Curve cv)
+                {
+                    Point3d p0 = cv.StartPoint;
+                    Point3d p1 = cv.EndPoint;
+                    Point3d pm = p0;
+                    try
+                    {
+                        double midParam = (cv.StartParam + cv.EndParam) * 0.5;
+                        pm = cv.GetPointAtParameter(midParam);
+                    }
+                    catch (System.Exception) { }
+
+                    string s0 = $"{p0.X:F2},{p0.Y:F2},{p0.Z:F2}";
+                    string s1 = $"{p1.X:F2},{p1.Y:F2},{p1.Z:F2}";
+                    if (string.CompareOrdinal(s0, s1) > 0)
+                    {
+                        string tmp = s0;
+                        s0 = s1;
+                        s1 = tmp;
+                    }
+                    return $"{type}|{s0}|{s1}|{pm.X:F2},{pm.Y:F2},{pm.Z:F2}";
+                }
+            }
+            catch (System.Exception) { }
+            return string.Empty;
         }
 
         private static void FlattenEntitiesToXYAndCenter(List<Entity> entities)
@@ -844,7 +1052,7 @@ namespace RevoCAD.Services
 
                 if (options.AddViewLabels)
                 {
-                    double textH = Math.Max(0.08, Math.Min(localHeight * 0.14, 0.35));
+                    double textH = Math.Max(0.05, Math.Min(localHeight * 0.09, 0.25));
                     var label = new DBText
                     {
                         TextString = $"{variant.Order}. {variant.VariantName} · {viewKind.ToUpperInvariant()}",
@@ -852,9 +1060,10 @@ namespace RevoCAD.Services
                         Layer = LabelLayerName,
                         HorizontalMode = TextHorizontalMode.TextCenter,
                         VerticalMode = TextVerticalMode.TextTop,
-                        Position = new Point3d(insertCenter.X, insertCenter.Y + localMinY - textH * 1.4, 0.0),
-                        AlignmentPoint = new Point3d(insertCenter.X, insertCenter.Y + localMinY - textH * 1.4, 0.0)
+                        Position = new Point3d(insertCenter.X, insertCenter.Y + localMinY - textH * 1.8, 0.0),
+                        AlignmentPoint = new Point3d(insertCenter.X, insertCenter.Y + localMinY - textH * 1.8, 0.0)
                     };
+                    label.AdjustAlignment(bt.Database);
                     ms.AppendEntity(label);
                     tr.AddNewlyCreatedDBObject(label, true);
                 }
@@ -1130,16 +1339,81 @@ namespace RevoCAD.Services
             tr.AddNewlyCreatedDBObject(record, true);
         }
 
-        private static void EnsureLayer(Database db, Transaction tr, string layerName, short colorIndex)
+        private static string EnsureHiddenLinetype(Database db, Transaction tr)
+        {
+            var ltt = (LinetypeTable)tr.GetObject(db.LinetypeTableId, OpenMode.ForRead);
+            string[] candidates = { HiddenLinetypeName, "DASHED", "ACAD_ISO02W100" };
+            foreach (string name in candidates)
+            {
+                if (ltt.Has(name))
+                    return name;
+            }
+
+            foreach (string linFile in new[] { "acad.lin", "acadiso.lin" })
+            {
+                try
+                {
+                    db.LoadLineTypeFile(HiddenLinetypeName, linFile);
+                    ltt = (LinetypeTable)tr.GetObject(db.LinetypeTableId, OpenMode.ForRead);
+                    if (ltt.Has(HiddenLinetypeName))
+                        return HiddenLinetypeName;
+                }
+                catch (System.Exception) { }
+            }
+
+            try
+            {
+                ltt.UpgradeOpen();
+                var ltr = new LinetypeTableRecord
+                {
+                    Name = HiddenLinetypeName,
+                    AsciiDescription = "Hidden __ __ __ __ __ __",
+                    PatternLength = 0.375,
+                    NumDashes = 2
+                };
+                ltr.SetDashLengthAt(0, 0.25);
+                ltr.SetDashLengthAt(1, -0.125);
+                ltt.Add(ltr);
+                tr.AddNewlyCreatedDBObject(ltr, true);
+                return HiddenLinetypeName;
+            }
+            catch (System.Exception)
+            {
+                return null;
+            }
+        }
+
+        private static void EnsureLayer(Database db, Transaction tr, string layerName, short colorIndex, string linetypeName = null)
         {
             var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
-            if (lt.Has(layerName)) return;
+            ObjectId ltId = ObjectId.Null;
+            if (!string.IsNullOrWhiteSpace(linetypeName))
+            {
+                var ltt = (LinetypeTable)tr.GetObject(db.LinetypeTableId, OpenMode.ForRead);
+                if (ltt.Has(linetypeName))
+                    ltId = ltt[linetypeName];
+            }
+
+            if (lt.Has(layerName))
+            {
+                if (!ltId.IsNull)
+                {
+                    var existing = (LayerTableRecord)tr.GetObject(lt[layerName], OpenMode.ForWrite);
+                    if (existing.LinetypeObjectId != ltId)
+                        existing.LinetypeObjectId = ltId;
+                }
+                return;
+            }
+
             lt.UpgradeOpen();
             var ltr = new LayerTableRecord
             {
                 Name = layerName,
                 Color = Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci, colorIndex)
             };
+            if (!ltId.IsNull)
+                ltr.LinetypeObjectId = ltId;
+
             lt.Add(ltr);
             tr.AddNewlyCreatedDBObject(ltr, true);
         }
