@@ -479,12 +479,13 @@ namespace RevoCAD.UI
                 return;
             }
 
+            bool hasFailures = !string.IsNullOrEmpty(msg) && msg.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0;
             SolidVariantItem master = SmartDimReplicationService.GetMasterVariant(variants);
             string masterLabel = master != null ? $"#{master.Order} ({master.VariantName})" : "#1";
             ShowDialogMessage(
-                "2D Views Generated",
+                hasFailures ? "2D Views Generated (With Warnings)" : "2D Views Generated",
                 $"{msg}\n\nNext step:\n1. Dimension ONLY your Master variant ({masterLabel}) in AutoCAD (using REVODIMTEXT for A, B, C...).\n2. Switch to Step 2, confirm Master Variant, and click 'Pick Master Dims' to replicate across all targets.",
-                RevoDialogType.Success);
+                hasFailures ? RevoDialogType.Warning : RevoDialogType.Success);
             UpdateStepUI(step2: true);
         }
 
