@@ -81,10 +81,22 @@ namespace RevoCAD.Services
             public List<CircleFeature2d> Circles { get; } = new List<CircleFeature2d>();
         }
 
+        public static SolidVariantItem GetMasterVariant(IList<SolidVariantItem> variants)
+        {
+            if (variants == null || variants.Count == 0) return null;
+            foreach (SolidVariantItem v in variants)
+            {
+                if (v != null && v.IsMaster)
+                    return v;
+            }
+            return variants[0];
+        }
+
         public static List<SolidVariantItem> PickExistingViewsAsVariants(
             Document doc,
             IList<SolidVariantItem> existingVariants,
-            string viewKind)
+            string viewKind,
+            bool appendAsNew = false)
         {
             var result = existingVariants != null
                 ? new List<SolidVariantItem>(existingVariants)
@@ -129,31 +141,60 @@ namespace RevoCAD.Services
 
             picked.Sort((a, b) => a.CenterX.CompareTo(b.CenterX));
 
+            bool isSection = string.Equals(viewKind, "Section", StringComparison.OrdinalIgnoreCase);
+            bool hasMasterAlready = false;
+            foreach (SolidVariantItem v in result)
+            {
+                if (v.IsMaster) { hasMasterAlready = true; break; }
+            }
+
+            int startIdx = result.Count;
+            if (!appendAsNew)
+            {
+                startIdx = result.Count;
+                for (int k = 0; k < result.Count; k++)
+                {
+                    bool missing = isSection ? result[k].SectionViewId.IsNull : result[k].PlanViewId.IsNull;
+                    if (missing)
+                    {
+                        startIdx = k;
+                        break;
+                    }
+                }
+            }
+
             for (int i = 0; i < picked.Count; i++)
             {
-                if (i >= result.Count)
+                int targetIdx = startIdx + i;
+                if (targetIdx >= result.Count)
                 {
+                    bool makeMaster = !hasMasterAlready && result.Count == 0;
+                    if (makeMaster) hasMasterAlready = true;
+
+                    int newOrd = result.Count + 1;
                     result.Add(new SolidVariantItem
                     {
-                        Order = i + 1,
-                        VariantName = i == 0 ? "Size 1 (Master)" : $"Size {i + 1}",
+                        Order = newOrd,
+                        VariantName = $"Size {newOrd}",
+                        IsMaster = makeMaster,
                         SourceSummary = "Existing 2D View",
                         BoundsSummary = "2D Block",
                         ViewsStatus = viewKind + " Only",
-                        DimStatus = i == 0 ? "Master (awaiting dims)" : "Pending"
+                        DimStatus = makeMaster ? "Master (awaiting dims)" : "Pending"
                     });
                 }
 
-                if (string.Equals(viewKind, "Section", StringComparison.OrdinalIgnoreCase))
-                    result[i].SectionViewId = picked[i].Id;
+                SolidVariantItem item = result[targetIdx];
+                if (isSection)
+                    item.SectionViewId = picked[i].Id;
                 else
-                    result[i].PlanViewId = picked[i].Id;
+                    item.PlanViewId = picked[i].Id;
 
-                bool hasSec = !result[i].SectionViewId.IsNull;
-                bool hasPlan = !result[i].PlanViewId.IsNull;
-                if (hasSec && hasPlan) result[i].ViewsStatus = "Section + Plan";
-                else if (hasSec) result[i].ViewsStatus = "Section Only";
-                else if (hasPlan) result[i].ViewsStatus = "Plan Only";
+                bool hasSec = !item.SectionViewId.IsNull;
+                bool hasPlan = !item.PlanViewId.IsNull;
+                if (hasSec && hasPlan) item.ViewsStatus = "Section + Plan";
+                else if (hasSec) item.ViewsStatus = "Section Only";
+                else if (hasPlan) item.ViewsStatus = "Plan Only";
             }
 
             return result;
@@ -247,8 +288,14 @@ namespace RevoCAD.Services
                 var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
                 var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
 
-                // First include Variant #1 (Master) live values in the results table for completeness & CSV batching
-                SolidVariantItem master = variants[0];
+                // First include designated Master live values in the results table for completeness & CSV batching
+                SolidVariantItem master = GetMasterVariant(variants);
+                if (master == null)
+                {
+                    tr.Commit();
+                    return results;
+                }
+
                 foreach (MasterDimensionTemplate tpl in masterTemplates)
                 {
                     var mDim = tr.GetObject(tpl.SourceDimensionId, OpenMode.ForRead, false) as Dimension;
@@ -272,9 +319,12 @@ namespace RevoCAD.Services
                 }
                 master.DimStatus = $"Master ({masterTemplates.Count} dims)";
 
-                for (int v = 1; v < variants.Count; v++)
+                for (int v = 0; v < variants.Count; v++)
                 {
                     SolidVariantItem variant = variants[v];
+                    if (ReferenceEquals(variant, master))
+                        continue;
+
                     ViewFeatureSet secFeatures = !variant.SectionViewId.IsNull
                         ? ExtractViewFeatures(tr, variant.SectionViewId)
                         : null;

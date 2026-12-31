@@ -25,6 +25,7 @@ namespace RevoCAD.UI
         private List<MasterDimensionTemplate> masterTemplates = new List<MasterDimensionTemplate>();
         private List<ObjectId> lastCreatedDimIds = new List<ObjectId>();
         private bool isStep2Active;
+        private bool isSyncingMasterCombo;
 
         public SolidViewsWindow(Document doc, IList<SolidVariantItem> initialVariants)
         {
@@ -45,6 +46,7 @@ namespace RevoCAD.UI
             }
 
             VariantsGrid.ItemsSource = variants;
+            MasterVariantCombo.ItemsSource = variants;
             ResultsGrid.ItemsSource = results;
             UpdateStepUI(step2: false);
             RefreshCounts();
@@ -62,10 +64,86 @@ namespace RevoCAD.UI
             RefreshCounts();
         }
 
+        private SolidVariantItem EnsureMasterAssigned()
+        {
+            if (variants.Count == 0) return null;
+
+            SolidVariantItem master = null;
+            foreach (SolidVariantItem v in variants)
+            {
+                if (v.IsMaster)
+                {
+                    if (master == null) master = v;
+                    else v.IsMaster = false;
+                }
+            }
+
+            if (master == null)
+            {
+                master = variants[0];
+                master.IsMaster = true;
+                if (string.IsNullOrWhiteSpace(master.DimStatus) || master.DimStatus == "Pending" || master.DimStatus == "—")
+                    master.DimStatus = "Master (awaiting dims)";
+            }
+
+            return master;
+        }
+
+        private void SetActiveMaster(SolidVariantItem newMaster)
+        {
+            if (newMaster == null || variants.Count == 0) return;
+
+            SolidVariantItem prevMaster = SmartDimReplicationService.GetMasterVariant(variants);
+            bool changed = !ReferenceEquals(prevMaster, newMaster);
+
+            foreach (SolidVariantItem v in variants)
+            {
+                bool isM = ReferenceEquals(v, newMaster);
+                v.IsMaster = isM;
+                if (changed)
+                {
+                    if (isM)
+                        v.DimStatus = "Master (awaiting dims)";
+                    else if (v.DimStatus.StartsWith("Master", StringComparison.OrdinalIgnoreCase))
+                        v.DimStatus = "Pending";
+                }
+            }
+
+            if (changed)
+            {
+                masterTemplates.Clear();
+                MasterSummaryText.Text = $"Master (#{newMaster.Order} {newMaster.VariantName}): No dims captured yet";
+            }
+
+            RefreshCounts();
+        }
+
         private void RefreshCounts()
         {
             for (int i = 0; i < variants.Count; i++)
                 variants[i].Order = i + 1;
+
+            SolidVariantItem master = EnsureMasterAssigned();
+
+            isSyncingMasterCombo = true;
+            try
+            {
+                if (MasterVariantCombo != null)
+                {
+                    MasterVariantCombo.Items.Refresh();
+                    MasterVariantCombo.SelectedItem = master;
+                }
+                if (PickMasterDimsButton != null)
+                {
+                    PickMasterDimsButton.Content = master != null
+                        ? $"Pick Master Dims (#{master.Order})"
+                        : "Pick Master Dims";
+                }
+            }
+            finally
+            {
+                isSyncingMasterCombo = false;
+            }
 
             if (!isStep2Active)
             {
@@ -73,13 +151,13 @@ namespace RevoCAD.UI
                 PrimaryActionButton.IsEnabled = variants.Count > 0;
                 FooterSummaryText.Text = variants.Count == 0
                     ? "RevoCAD · Select 3D solids or load existing 2D views"
-                    : $"RevoCAD · {variants.Count} variant(s) ready";
+                    : $"RevoCAD · {variants.Count} variant(s) · Master: #{master?.Order} {master?.VariantName}";
             }
             else
             {
                 PrimaryActionButton.Content = "Replicate Master Dims";
                 PrimaryActionButton.IsEnabled = variants.Count >= 2 && masterTemplates.Count > 0;
-                FooterSummaryText.Text = $"RevoCAD · {variants.Count} variant(s) · {masterTemplates.Count} Master dim(s)";
+                FooterSummaryText.Text = $"RevoCAD · {variants.Count} variant(s) · Master #{master?.Order} ({masterTemplates.Count} dim(s))";
             }
 
             BatchExportCsvButton.IsEnabled = results.Count > 0;
@@ -170,22 +248,74 @@ namespace RevoCAD.UI
         private void SelectMultiSolidsButton_Click(object sender, RoutedEventArgs e)
         {
             if (document == null) return;
+            List<SolidVariantItem> loaded = null;
             Hide();
             try
             {
-                List<SolidVariantItem> loaded = SolidViewGeneratorService.SelectMultipleVariantsAutoOrder(document);
-                if (loaded.Count > 0)
-                {
-                    variants.Clear();
-                    foreach (SolidVariantItem item in loaded)
-                        variants.Add(item);
-                }
+                loaded = SolidViewGeneratorService.SelectMultipleVariantsAutoOrder(document);
             }
             finally
             {
                 Show();
                 Activate();
+            }
+
+            if (loaded == null || loaded.Count == 0)
+            {
                 RefreshCounts();
+                return;
+            }
+
+            bool append = false;
+            if (variants.Count > 0)
+            {
+                var ask = new RevoDialogWindow(
+                    "Variants Already Loaded",
+                    $"You already have {variants.Count} variant(s) in the list.\n\n• Append the {loaded.Count} newly selected solid(s)?\n• Or Replace the entire list?",
+                    RevoDialogType.Question,
+                    $"Append ({loaded.Count})",
+                    "Replace List")
+                {
+                    Owner = this
+                };
+                bool? choice = ask.ShowDialog();
+                if (choice == null)
+                {
+                    RefreshCounts();
+                    return;
+                }
+                append = choice == true;
+            }
+
+            if (!append)
+            {
+                variants.Clear();
+                foreach (SolidVariantItem item in loaded)
+                    variants.Add(item);
+            }
+            else
+            {
+                foreach (SolidVariantItem item in loaded)
+                {
+                    item.IsMaster = false;
+                    item.DimStatus = "Pending";
+                    item.VariantName = $"Size {variants.Count + 1}";
+                    variants.Add(item);
+                }
+            }
+
+            RefreshCounts();
+        }
+
+        private void SetMasterButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (VariantsGrid?.SelectedItem is SolidVariantItem selected)
+            {
+                SetActiveMaster(selected);
+            }
+            else
+            {
+                ShowDialogMessage("Set Master", "Select a variant row in the table first, then click 'Set as Master'.", RevoDialogType.Information);
             }
         }
 
@@ -349,11 +479,20 @@ namespace RevoCAD.UI
                 return;
             }
 
+            SolidVariantItem master = SmartDimReplicationService.GetMasterVariant(variants);
+            string masterLabel = master != null ? $"#{master.Order} ({master.VariantName})" : "#1";
             ShowDialogMessage(
                 "2D Views Generated",
-                $"{msg}\n\nNext step:\n1. Dimension ONLY Variant #1 in AutoCAD (using REVODIMTEXT for A, B, C...).\n2. Switch to Step 2 and click 'Pick Master Dims (#1)' to replicate across all variants.",
+                $"{msg}\n\nNext step:\n1. Dimension ONLY your Master variant ({masterLabel}) in AutoCAD (using REVODIMTEXT for A, B, C...).\n2. Switch to Step 2, confirm Master Variant, and click 'Pick Master Dims' to replicate across all targets.",
                 RevoDialogType.Success);
             UpdateStepUI(step2: true);
+        }
+
+        private void MasterVariantCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (isSyncingMasterCombo) return;
+            if (MasterVariantCombo?.SelectedItem is SolidVariantItem selected)
+                SetActiveMaster(selected);
         }
 
         private void PickExistingSectionViewsButton_Click(object sender, RoutedEventArgs e)
@@ -369,13 +508,49 @@ namespace RevoCAD.UI
         private void PickExistingViews(string viewKind)
         {
             if (document == null) return;
+
+            bool isSection = string.Equals(viewKind, "Section", StringComparison.OrdinalIgnoreCase);
+            bool hasAnyMissing = false;
+            foreach (SolidVariantItem v in variants)
+            {
+                bool missing = isSection ? v.SectionViewId.IsNull : v.PlanViewId.IsNull;
+                if (missing)
+                {
+                    hasAnyMissing = true;
+                    break;
+                }
+            }
+
+            bool appendAsNew = false;
+            bool replaceAll = false;
+            if (variants.Count > 0 && !hasAnyMissing)
+            {
+                var ask = new RevoDialogWindow(
+                    $"Existing {viewKind} Views",
+                    $"All {variants.Count} current variant(s) already have a {viewKind} view linked.\n\n• Append newly picked {viewKind} view(s) (e.g. bring in an existing Master)?\n• Or Replace the variant list?",
+                    RevoDialogType.Question,
+                    "Append to List",
+                    "Replace List")
+                {
+                    Owner = this
+                };
+                bool? choice = ask.ShowDialog();
+                if (choice == null) return;
+                appendAsNew = choice == true;
+                replaceAll = choice == false;
+            }
+
             Hide();
             try
             {
-                List<SolidVariantItem> updated = SmartDimReplicationService.PickExistingViewsAsVariants(document, variants, viewKind);
-                variants.Clear();
-                foreach (SolidVariantItem item in updated)
-                    variants.Add(item);
+                IList<SolidVariantItem> baseList = replaceAll ? new List<SolidVariantItem>() : (IList<SolidVariantItem>)variants;
+                List<SolidVariantItem> updated = SmartDimReplicationService.PickExistingViewsAsVariants(document, baseList, viewKind, appendAsNew);
+                if (updated.Count > 0)
+                {
+                    variants.Clear();
+                    foreach (SolidVariantItem item in updated)
+                        variants.Add(item);
+                }
             }
             finally
             {
@@ -394,9 +569,10 @@ namespace RevoCAD.UI
                 return;
             }
 
-            if (variants[0].SectionViewId.IsNull && variants[0].PlanViewId.IsNull)
+            SolidVariantItem master = SmartDimReplicationService.GetMasterVariant(variants);
+            if (master == null || (master.SectionViewId.IsNull && master.PlanViewId.IsNull))
             {
-                ShowDialogMessage("Pick Master Dims", "Variant #1 has no 2D views linked yet. Generate views in Step 1 or pick existing 2D view blocks first.", RevoDialogType.Warning);
+                ShowDialogMessage("Pick Master Dims", $"Master variant #{master?.Order} has no 2D views linked yet. Generate views in Step 1 or pick existing 2D view blocks first.", RevoDialogType.Warning);
                 return;
             }
 
@@ -404,15 +580,15 @@ namespace RevoCAD.UI
             Hide();
             try
             {
-                masterTemplates = SmartDimReplicationService.PickAndAnalyzeMasterDimensions(document, variants[0], out summary);
+                masterTemplates = SmartDimReplicationService.PickAndAnalyzeMasterDimensions(document, master, out summary);
             }
             finally
             {
                 Show();
                 Activate();
                 MasterSummaryText.Text = string.IsNullOrWhiteSpace(summary)
-                    ? "Master: No dimensions selected"
-                    : summary;
+                    ? $"Master (#{master.Order}): No dimensions selected"
+                    : $"#{master.Order} {master.VariantName} · {summary}";
                 RefreshCounts();
             }
         }
@@ -469,9 +645,10 @@ namespace RevoCAD.UI
         {
             if (document == null || lastCreatedDimIds.Count == 0) return;
 
+            SolidVariantItem master = SmartDimReplicationService.GetMasterVariant(variants);
             var ask = new RevoDialogWindow(
                 "Undo Replicated Dimensions",
-                $"Erase {lastCreatedDimIds.Count} replicated dimension(s) created by Smart Dim? (Master Variant #1 dimensions will NOT be deleted.)",
+                $"Erase {lastCreatedDimIds.Count} replicated dimension(s) created by Smart Dim? (Master variant #{master?.Order} dimensions will NOT be deleted.)",
                 RevoDialogType.Question,
                 "Erase",
                 "Cancel")
@@ -485,8 +662,11 @@ namespace RevoCAD.UI
             int erased = SmartDimReplicationService.EraseCreatedDimensions(document, lastCreatedDimIds);
             lastCreatedDimIds.Clear();
             results.Clear();
-            for (int i = 1; i < variants.Count; i++)
-                variants[i].DimStatus = "Pending";
+            foreach (SolidVariantItem v in variants)
+            {
+                if (!ReferenceEquals(v, master))
+                    v.DimStatus = "Pending";
+            }
 
             RefreshCounts();
             ShowDialogMessage("Undo Complete", $"Erased {erased} replicated dimension(s).", RevoDialogType.Information);
@@ -559,6 +739,7 @@ namespace RevoCAD.UI
 
             int updatedRows = 0;
             int appendedRows = 0;
+            bool wroteFirstRow = false;
 
             try
             {
@@ -609,17 +790,19 @@ namespace RevoCAD.UI
                         ? $"Size_{variant.Order}"
                         : variant.VariantName.Trim();
 
-                    if (vi == 0 && (!fileExists || !updateAppend))
+                    if (!wroteFirstRow && (!fileExists || !updateAppend))
                     {
                         string dir = Path.GetDirectoryName(path);
                         if (!string.IsNullOrEmpty(dir))
                             Directory.CreateDirectory(dir);
                         RevitLookupCsvService.WriteNewCsv(path, rowLabel, cols);
+                        wroteFirstRow = true;
                         appendedRows++;
                     }
                     else
                     {
                         RevitLookupCsvService.UpsertRowToExistingCsv(path, rowLabel, cols, keyCol, out int updatedNum);
+                        wroteFirstRow = true;
                         if (updatedNum > 0) updatedRows++;
                         else appendedRows++;
                     }

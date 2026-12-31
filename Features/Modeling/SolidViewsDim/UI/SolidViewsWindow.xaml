@@ -541,6 +541,11 @@
                                           Data="M 2,4 L 6,8 L 10,4"/>
                                 </Button>
 
+                                <Button x:Name="SetMasterButton" Height="28" Padding="11,0" Margin="0,0,6,0"
+                                        Style="{StaticResource RevoSecondaryButtonStyle}"
+                                        Click="SetMasterButton_Click"
+                                        ToolTip="Set the selected variant as the Master prototype for Smart Dim replication."
+                                        Content="Set as Master"/>
                                 <Button x:Name="RemoveVariantButton" Height="28" Padding="11,0" Margin="0,0,6,0"
                                         Style="{StaticResource RevoSecondaryButtonStyle}"
                                         Click="RemoveVariantButton_Click" Content="Remove"/>
@@ -552,7 +557,7 @@
                             <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center"
                                        FontSize="{DynamicResource RevoTypography_Size_Support}"
                                        Foreground="{DynamicResource RevoTheme_Text_666666}"
-                                       Text="Row #1 = Master · Double-click Name or Key Value to edit"/>
+                                       Text="Double-click Name or Key Value to edit"/>
                         </Grid>
 
                         <!-- VARIANTS DATAGRID -->
@@ -581,12 +586,13 @@
                                       RowStyle="{StaticResource RevoDataGridRowStyle}"
                                       CellStyle="{StaticResource RevoDataGridCellStyle}">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="#" Binding="{Binding Order}" Width="44" IsReadOnly="True"/>
-                                    <DataGridTextColumn Header="Variant Name (CSV Col A)" Binding="{Binding VariantName, UpdateSourceTrigger=PropertyChanged}" Width="175"/>
-                                    <DataGridTextColumn Header="Key Value (e.g. DN)" Binding="{Binding LookupKeyValue, UpdateSourceTrigger=PropertyChanged}" Width="125"/>
-                                    <DataGridTextColumn Header="Source" Binding="{Binding SourceSummary}" Width="125" IsReadOnly="True"/>
-                                    <DataGridTextColumn Header="3D Bounds (W x D x H)" Binding="{Binding BoundsSummary}" Width="155" IsReadOnly="True"/>
-                                    <DataGridTextColumn Header="2D Views" Binding="{Binding ViewsStatus}" Width="125" IsReadOnly="True"/>
+                                    <DataGridTextColumn Header="#" Binding="{Binding Order}" Width="40" IsReadOnly="True"/>
+                                    <DataGridTextColumn Header="Role" Binding="{Binding RoleLabel}" Width="72" IsReadOnly="True"/>
+                                    <DataGridTextColumn Header="Variant Name (CSV Col A)" Binding="{Binding VariantName, UpdateSourceTrigger=PropertyChanged}" Width="165"/>
+                                    <DataGridTextColumn Header="Key Value (e.g. DN)" Binding="{Binding LookupKeyValue, UpdateSourceTrigger=PropertyChanged}" Width="120"/>
+                                    <DataGridTextColumn Header="Source" Binding="{Binding SourceSummary}" Width="120" IsReadOnly="True"/>
+                                    <DataGridTextColumn Header="3D Bounds (W x D x H)" Binding="{Binding BoundsSummary}" Width="145" IsReadOnly="True"/>
+                                    <DataGridTextColumn Header="2D Views" Binding="{Binding ViewsStatus}" Width="115" IsReadOnly="True"/>
                                     <DataGridTextColumn Header="Dim Status" Binding="{Binding DimStatus}" Width="*" IsReadOnly="True"/>
                                 </DataGrid.Columns>
                             </DataGrid>
@@ -605,7 +611,7 @@
                         <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,8">
                             <StackPanel>
                                 <Grid Margin="0,0,0,8">
-                                    <TextBlock Text="Master Prototype (Variant #1) &amp; Replication Setup"
+                                    <TextBlock Text="Master Prototype &amp; Replication Setup"
                                                FontSize="{DynamicResource RevoTypography_Size_Section}"
                                                FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
                                                Foreground="{DynamicResource RevoTheme_Text_333333}"
@@ -617,36 +623,37 @@
                                               Foreground="{DynamicResource RevoTheme_Text_333333}"/>
                                 </Grid>
 
-                                <Grid>
+                                <Grid Margin="0,0,0,8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="8"/>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="8"/>
                                         <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="12"/>
+                                        <ColumnDefinition Width="10"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="10"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
 
-                                    <Button x:Name="PickExistingSectionViewsButton" Grid.Column="0" Height="28" Padding="11,0"
-                                            Style="{StaticResource RevoSecondaryButtonStyle}"
-                                            Click="PickExistingSectionViewsButton_Click"
-                                            Content="Pick Existing Section Views (L-&gt;R)"
-                                            ToolTip="Optional: select pre-existing 2D Section view Blocks if you generated them manually."/>
+                                    <TextBlock Grid.Column="0" Text="Master Variant:" VerticalAlignment="Center"
+                                               FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                               FontWeight="{DynamicResource RevoTypography_WeightSemiBold}"
+                                               Foreground="{DynamicResource RevoTheme_Text_555555}"/>
 
-                                    <Button x:Name="PickExistingPlanViewsButton" Grid.Column="2" Height="28" Padding="11,0"
-                                            Style="{StaticResource RevoSecondaryButtonStyle}"
-                                            Click="PickExistingPlanViewsButton_Click"
-                                            Content="Pick Existing Plan Views (L-&gt;R)"
-                                            ToolTip="Optional: select pre-existing 2D Plan view Blocks if you generated them manually."/>
+                                    <ComboBox x:Name="MasterVariantCombo" Grid.Column="2" Width="210" Height="28"
+                                              Style="{StaticResource MinimalComboBoxStyle}"
+                                              DisplayMemberPath="MasterDisplayLabel"
+                                              SelectionChanged="MasterVariantCombo_SelectionChanged"
+                                              ToolTip="Choose any loaded variant to act as the Master dimension prototype."/>
 
                                     <Button x:Name="PickMasterDimsButton" Grid.Column="4" Height="28" Padding="12,0"
                                             Style="{StaticResource RevoSecondaryButtonStyle}"
                                             Click="PickMasterDimsButton_Click"
                                             Content="Pick Master Dims (#1)"
-                                            ToolTip="Select the annotated dimensions on Variant #1 (Section and/or Plan) to use as the replication template."/>
+                                            ToolTip="Select the annotated dimensions on the designated Master variant (Section and/or Plan)."/>
 
-                                    <Border Grid.Column="6" Padding="10,4" CornerRadius="5"
+                                    <Border Grid.Column="6" Grid.ColumnSpan="3" Padding="10,4" CornerRadius="5"
                                             Background="{DynamicResource RevoTheme_Settings_InfoSurface}"
                                             BorderBrush="{DynamicResource RevoTheme_Settings_InfoBorder}"
                                             BorderThickness="1">
@@ -658,6 +665,27 @@
                                                    Foreground="{DynamicResource RevoTheme_Settings_AccentText}"
                                                    Text="Master: No dimensions selected yet"/>
                                     </Border>
+                                </Grid>
+
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                                        <Button x:Name="PickExistingSectionViewsButton" Height="28" Padding="11,0" Margin="0,0,8,0"
+                                                Style="{StaticResource RevoSecondaryButtonStyle}"
+                                                Click="PickExistingSectionViewsButton_Click"
+                                                Content="Pick Existing Section Views (L-&gt;R)"
+                                                ToolTip="Select pre-existing 2D Section view Blocks (either to load fresh or append existing Master + new sizes)."/>
+
+                                        <Button x:Name="PickExistingPlanViewsButton" Height="28" Padding="11,0"
+                                                Style="{StaticResource RevoSecondaryButtonStyle}"
+                                                Click="PickExistingPlanViewsButton_Click"
+                                                Content="Pick Existing Plan Views (L-&gt;R)"
+                                                ToolTip="Select pre-existing 2D Plan view Blocks (either to load fresh or append existing Master + new sizes)."/>
+                                    </StackPanel>
+
+                                    <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center"
+                                               FontSize="{DynamicResource RevoTypography_Size_Support}"
+                                               Foreground="{DynamicResource RevoTheme_Text_666666}"
+                                               Text="Incremental workflow: reference any existing Master + new sizes anytime"/>
                                 </Grid>
                             </StackPanel>
                         </Border>

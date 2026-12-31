@@ -256,7 +256,8 @@ namespace RevoCAD.Services
                 return new SolidVariantItem
                 {
                     Order = order,
-                    VariantName = order == 1 ? "Size 1 (Master)" : $"Size {order}",
+                    VariantName = $"Size {order}",
+                    IsMaster = order == 1,
                     SourceEntityIds = new List<ObjectId>(ids),
                     SourceSummary = summary,
                     BoundsSummary = $"{w:0.##} x {d:0.##} x {h:0.##}",
@@ -323,7 +324,7 @@ namespace RevoCAD.Services
                     EnsureLayer(db, tr, VisibleLayerName, 7);
                     EnsureLayer(db, tr, HiddenLayerName, 1, hiddenLt);
                     EnsureLayer(db, tr, HatchLayerName, 252);
-                    EnsureLayer(db, tr, LabelLayerName, 4);
+                    EnsureLayer(db, tr, LabelLayerName, 7);
 
                     var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForWrite);
                     var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
@@ -337,6 +338,9 @@ namespace RevoCAD.Services
 
                     foreach (SolidVariantItem v in variants)
                     {
+                        if (v.SourceEntityIds.Count == 0 && (!v.SectionViewId.IsNull || !v.PlanViewId.IsNull))
+                            continue;
+
                         double viewW = isLeftYZ ? Math.Max(v.BoxDepth, v.BoxWidth) : v.BoxWidth;
                         double secH = isFrontXY ? v.BoxDepth : v.BoxHeight;
                         double planH = isFrontXY ? v.BoxHeight : v.BoxDepth;
@@ -355,9 +359,13 @@ namespace RevoCAD.Services
 
                     string batchStamp = DateTime.Now.ToString("HHmmss", CultureInfo.InvariantCulture);
 
+                int colIdx = 0;
                 for (int i = 0; i < variants.Count; i++)
                 {
                     SolidVariantItem variant = variants[i];
+                    if (variant.SourceEntityIds.Count == 0 && (!variant.SectionViewId.IsNull || !variant.PlanViewId.IsNull))
+                        continue;
+
                     List<Solid3d> clones = CollectTransformedSolidClones(tr, variant.SourceEntityIds);
                     if (clones.Count == 0)
                     {
@@ -366,7 +374,8 @@ namespace RevoCAD.Services
                     }
 
                     Extents3d bounds = ComputeCombinedExtents(clones);
-                    double colCenterX = originPoint.X + i * stepX + maxSpanX * 0.5;
+                    double colCenterX = originPoint.X + colIdx * stepX + maxSpanX * 0.5;
+                    colIdx++;
 
                     bool hasSection = false;
                     bool hasPlan = false;
@@ -1396,11 +1405,17 @@ namespace RevoCAD.Services
 
             if (lt.Has(layerName))
             {
-                if (!ltId.IsNull)
+                var existing = (LayerTableRecord)tr.GetObject(lt[layerName], OpenMode.ForRead);
+                bool needLt = !ltId.IsNull && existing.LinetypeObjectId != ltId;
+                bool needColor = string.Equals(layerName, LabelLayerName, StringComparison.OrdinalIgnoreCase) &&
+                                 existing.Color != null && existing.Color.ColorIndex == 4;
+
+                if (needLt || needColor)
                 {
-                    var existing = (LayerTableRecord)tr.GetObject(lt[layerName], OpenMode.ForWrite);
-                    if (existing.LinetypeObjectId != ltId)
-                        existing.LinetypeObjectId = ltId;
+                    existing.UpgradeOpen();
+                    if (needLt) existing.LinetypeObjectId = ltId;
+                    if (needColor)
+                        existing.Color = Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci, colorIndex);
                 }
                 return;
             }

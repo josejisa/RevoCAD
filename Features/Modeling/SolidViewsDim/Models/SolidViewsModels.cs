@@ -16,20 +16,58 @@ namespace RevoCAD.Models
         private string boundsSummary = string.Empty;
         private string viewsStatus = "Pending";
         private string dimStatus = "—";
+        private bool isMaster;
         private ObjectId sectionViewId = ObjectId.Null;
         private ObjectId planViewId = ObjectId.Null;
 
         public int Order
         {
             get => order;
-            set { if (order != value) { order = value; OnPropertyChanged(); } }
+            set
+            {
+                if (order != value)
+                {
+                    order = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(MasterDisplayLabel));
+                }
+            }
         }
 
         public string VariantName
         {
             get => variantName;
-            set { if (variantName != value) { variantName = value; OnPropertyChanged(); } }
+            set
+            {
+                if (variantName != value)
+                {
+                    variantName = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(MasterDisplayLabel));
+                }
+            }
         }
+
+        public bool IsMaster
+        {
+            get => isMaster;
+            set
+            {
+                if (isMaster != value)
+                {
+                    isMaster = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(RoleLabel));
+                    OnPropertyChanged(nameof(MasterDisplayLabel));
+                }
+            }
+        }
+
+        public string RoleLabel => IsMaster ? "MASTER" : "Target";
+
+        public string MasterDisplayLabel => IsMaster
+            ? $"#{Order} · {VariantName} (Master)"
+            : $"#{Order} · {VariantName}";
 
         public string LookupKeyValue
         {
