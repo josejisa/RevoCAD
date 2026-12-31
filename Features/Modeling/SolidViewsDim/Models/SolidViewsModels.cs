@@ -133,6 +133,7 @@ namespace RevoCAD.Models
         public double AbsOffsetBottom { get; set; }
         public double AbsOffsetTop { get; set; }
         public AnchorFeatureKind Kind { get; set; }
+        public string FeatureLayerKind { get; set; } = "Visible"; // Cut, Visible, Hidden
         public string BoundarySide { get; set; } = string.Empty; // Left, Right, Bottom, Top
         public string QuadrantName { get; set; } = string.Empty; // Left, Right, Bottom, Top
         public double RelativeCircleRadius { get; set; }
@@ -140,6 +141,18 @@ namespace RevoCAD.Models
         public bool IsVerticalAxis { get; set; }
         public bool CornerHasH { get; set; }
         public bool CornerHasV { get; set; }
+        public bool CornerPosX { get; set; }
+        public bool CornerNegX { get; set; }
+        public bool CornerPosY { get; set; }
+        public bool CornerNegY { get; set; }
+        public int RankAlongXBand { get; set; } = -1;
+        public int CountInXBand { get; set; }
+        public int RankAlongYBand { get; set; } = -1;
+        public int CountInYBand { get; set; }
+        public double SegSpanStartNorm { get; set; }
+        public double SegSpanEndNorm { get; set; }
+        public int SegBandRank { get; set; } = -1;
+        public int SegBandCount { get; set; }
     }
 
     public sealed class MasterDimensionTemplate

@@ -21,6 +21,11 @@ namespace RevoCAD.Services
             public bool IsHorizontal;
             public bool IsVertical;
             public double Length;
+            public string LayerKind = "Visible";
+            public double MinX => Math.Min(A.X, B.X);
+            public double MaxX => Math.Max(A.X, B.X);
+            public double MinY => Math.Min(A.Y, B.Y);
+            public double MaxY => Math.Max(A.Y, B.Y);
             public double MidX => (A.X + B.X) * 0.5;
             public double MidY => (A.Y + B.Y) * 0.5;
         }
@@ -30,6 +35,7 @@ namespace RevoCAD.Services
             public Point2d Center;
             public double Radius;
             public bool IsFullCircle;
+            public string LayerKind = "Visible";
 
             public Point2d Top => new Point2d(Center.X, Center.Y + Radius);
             public Point2d Bottom => new Point2d(Center.X, Center.Y - Radius);
@@ -42,6 +48,11 @@ namespace RevoCAD.Services
             public Point2d Point;
             public bool HasHorizontal;
             public bool HasVertical;
+            public bool PosX;
+            public bool NegX;
+            public bool PosY;
+            public bool NegY;
+            public string LayerKind = "Visible";
         }
 
         private sealed class ViewFeatureSet
@@ -558,10 +569,44 @@ namespace RevoCAD.Services
             }
         }
 
+        private static int GetLayerPriority(string layerKind)
+        {
+            if (string.Equals(layerKind, "Cut", StringComparison.OrdinalIgnoreCase)) return 2;
+            if (string.Equals(layerKind, "Hidden", StringComparison.OrdinalIgnoreCase)) return 0;
+            return 1;
+        }
+
+        private static string GetEntityLayerKind(Entity ent, string inheritedKind = "Visible")
+        {
+            if (ent == null) return inheritedKind;
+            string layer = ent.Layer ?? string.Empty;
+            if (string.Equals(layer, "0", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(inheritedKind))
+                return inheritedKind;
+
+            if (layer.IndexOf("CUT", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                layer.IndexOf("BOUNDARY", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "Cut";
+
+            string lt = ent.Linetype ?? string.Empty;
+            if (layer.IndexOf("HID", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                layer.IndexOf("DASH", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                lt.IndexOf("HID", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                lt.IndexOf("DASH", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                lt.IndexOf("ISO", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "Hidden";
+
+            if (layer.IndexOf("VISIBLE", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "Visible";
+
+            return inheritedKind;
+        }
+
         private static DimAnchorSignature BuildAnchorSignature(Point2d pt, ViewFeatureSet box)
         {
-            double tol = Math.Max(0.005, Math.Min(box.Width, box.Height) * 0.025);
             double minDim = Math.Min(box.Width, box.Height);
+            double exactTol = Math.Max(1e-3, minDim * 0.004);
+            double looseTol = Math.Max(0.008, minDim * 0.022);
+            double edgeTol = Math.Max(1e-3, minDim * 0.006);
 
             var sig = new DimAnchorSignature
             {
@@ -573,20 +618,133 @@ namespace RevoCAD.Services
                 AbsOffsetTop = box.MaxY - pt.Y
             };
 
-            // 1. Check Circle Center or Quadrant
-            CircleFeature2d bestCircle = null;
-            string bestCircRole = null;
-            double bestCircDist = tol * 1.5;
+            if (Math.Abs(pt.X - box.MinX) <= edgeTol) sig.BoundarySide = "Left";
+            else if (Math.Abs(box.MaxX - pt.X) <= edgeTol) sig.BoundarySide = "Right";
+            else if (Math.Abs(pt.Y - box.MinY) <= edgeTol) sig.BoundarySide = "Bottom";
+            else if (Math.Abs(box.MaxY - pt.Y) <= edgeTol) sig.BoundarySide = "Top";
+
+            double[] tolerances = { exactTol, looseTol };
+            foreach (double tol in tolerances)
+            {
+                // 1. Circle Center
+                if (TryFindCircleMatch(pt, box, tol, centerOnly: true, out CircleFeature2d cCenter, out string cRole))
+                {
+                    sig.Kind = AnchorFeatureKind.CircleCenter;
+                    sig.FeatureLayerKind = cCenter.LayerKind;
+                    sig.RelativeCircleRadius = cCenter.Radius / Math.Max(1e-4, minDim);
+                    return sig;
+                }
+
+                // 2. Corner Vertex (preserving BoundarySide as hint instead of discarding corner topology)
+                if (TryFindCornerMatch(pt, box, tol, out CornerFeature2d corner))
+                {
+                    sig.Kind = AnchorFeatureKind.CornerVertex;
+                    sig.FeatureLayerKind = corner.LayerKind;
+                    sig.CornerHasH = corner.HasHorizontal;
+                    sig.CornerHasV = corner.HasVertical;
+                    sig.CornerPosX = corner.PosX;
+                    sig.CornerNegX = corner.NegX;
+                    sig.CornerPosY = corner.PosY;
+                    sig.CornerNegY = corner.NegY;
+
+                    ComputeCornerBandRanks(
+                        corner,
+                        box,
+                        out int rankX,
+                        out int countX,
+                        out int rankY,
+                        out int countY);
+                    sig.RankAlongXBand = rankX;
+                    sig.CountInXBand = countX;
+                    sig.RankAlongYBand = rankY;
+                    sig.CountInYBand = countY;
+                    return sig;
+                }
+
+                // 3. Circle Quadrant
+                if (TryFindCircleMatch(pt, box, tol * 1.15, centerOnly: false, out CircleFeature2d cQuad, out string quadName))
+                {
+                    sig.Kind = AnchorFeatureKind.CircleQuadrant;
+                    sig.FeatureLayerKind = cQuad.LayerKind;
+                    sig.QuadrantName = quadName;
+                    sig.RelativeCircleRadius = cQuad.Radius / Math.Max(1e-4, minDim);
+                    return sig;
+                }
+
+                // 4. Segment Projection (H or V segment)
+                if (TryFindSegmentMatch(pt, box, tol * 1.25, out Segment2d bestSeg, out bool isH))
+                {
+                    sig.Kind = AnchorFeatureKind.SegmentProjection;
+                    sig.FeatureLayerKind = bestSeg.LayerKind;
+                    sig.IsHorizontalAxis = isH;
+                    sig.IsVerticalAxis = !isH;
+                    if (isH)
+                    {
+                        sig.SegSpanStartNorm = (bestSeg.MinX - box.MinX) / box.Width;
+                        sig.SegSpanEndNorm = (bestSeg.MaxX - box.MinX) / box.Width;
+                        ComputeSegmentBandRank(true, bestSeg, pt.X, box, out int rank, out int count);
+                        sig.SegBandRank = rank;
+                        sig.SegBandCount = count;
+                    }
+                    else
+                    {
+                        sig.SegSpanStartNorm = (bestSeg.MinY - box.MinY) / box.Height;
+                        sig.SegSpanEndNorm = (bestSeg.MaxY - box.MinY) / box.Height;
+                        ComputeSegmentBandRank(false, bestSeg, pt.Y, box, out int rank, out int count);
+                        sig.SegBandRank = rank;
+                        sig.SegBandCount = count;
+                    }
+                    return sig;
+                }
+            }
+
+            if (!string.IsNullOrEmpty(sig.BoundarySide))
+            {
+                sig.Kind = AnchorFeatureKind.OuterBoundaryEdge;
+                return sig;
+            }
+
+            // 5. Symmetry Axis (0.5)
+            if (Math.Abs(sig.U - 0.5) < 0.018 || Math.Abs(sig.V - 0.5) < 0.018)
+            {
+                sig.Kind = AnchorFeatureKind.SymmetryAxis;
+                sig.IsVerticalAxis = Math.Abs(sig.U - 0.5) < 0.018;
+                sig.IsHorizontalAxis = Math.Abs(sig.V - 0.5) < 0.018;
+                return sig;
+            }
+
+            sig.Kind = AnchorFeatureKind.NormalizedFallback;
+            return sig;
+        }
+
+        private static bool TryFindCircleMatch(
+            Point2d pt,
+            ViewFeatureSet box,
+            double tol,
+            bool centerOnly,
+            out CircleFeature2d bestCircle,
+            out string bestRole)
+        {
+            bestCircle = null;
+            bestRole = null;
+            double bestScore = double.MaxValue;
 
             foreach (CircleFeature2d c in box.Circles)
             {
+                int prio = GetLayerPriority(c.LayerKind);
                 double dc = pt.GetDistanceTo(c.Center);
-                if (dc < bestCircDist)
+                if (dc <= tol)
                 {
-                    bestCircDist = dc;
-                    bestCircle = c;
-                    bestCircRole = "Center";
+                    double score = dc - prio * (tol * 0.05);
+                    if (score < bestScore)
+                    {
+                        bestScore = score;
+                        bestCircle = c;
+                        bestRole = "Center";
+                    }
                 }
+
+                if (centerOnly) continue;
 
                 (string qName, Point2d qPt)[] quads =
                 {
@@ -599,103 +757,205 @@ namespace RevoCAD.Services
                 foreach (var q in quads)
                 {
                     double dq = pt.GetDistanceTo(q.qPt);
-                    if (dq < bestCircDist)
+                    if (dq <= tol)
                     {
-                        bestCircDist = dq;
-                        bestCircle = c;
-                        bestCircRole = q.qName;
+                        double score = dq - prio * (tol * 0.05);
+                        if (score < bestScore)
+                        {
+                            bestScore = score;
+                            bestCircle = c;
+                            bestRole = q.qName;
+                        }
                     }
                 }
             }
 
-            if (bestCircle != null)
-            {
-                sig.RelativeCircleRadius = bestCircle.Radius / Math.Max(1e-4, minDim);
-                if (bestCircRole == "Center")
-                {
-                    sig.Kind = AnchorFeatureKind.CircleCenter;
-                }
-                else
-                {
-                    sig.Kind = AnchorFeatureKind.CircleQuadrant;
-                    sig.QuadrantName = bestCircRole;
-                }
-                return sig;
-            }
+            return bestCircle != null;
+        }
 
-            // 2. Check Corner Vertex (exact snap point of lines/polylines/arcs)
-            CornerFeature2d bestCorner = null;
-            double bestCornerDist = tol;
+        private static bool TryFindCornerMatch(
+            Point2d pt,
+            ViewFeatureSet box,
+            double tol,
+            out CornerFeature2d bestCorner)
+        {
+            bestCorner = null;
+            double bestScore = double.MaxValue;
+
             foreach (CornerFeature2d corner in box.Corners)
             {
                 double d = pt.GetDistanceTo(corner.Point);
-                if (d < bestCornerDist)
+                if (d > tol) continue;
+
+                int prio = GetLayerPriority(corner.LayerKind);
+                double score = d - prio * (tol * 0.12);
+                if (score < bestScore)
                 {
-                    bestCornerDist = d;
+                    bestScore = score;
                     bestCorner = corner;
                 }
             }
 
-            // Check outer boundary edge first if point lies right on view bounding box extreme
-            if (Math.Abs(pt.X - box.MinX) <= tol * 0.6) { sig.Kind = AnchorFeatureKind.OuterBoundaryEdge; sig.BoundarySide = "Left"; }
-            else if (Math.Abs(box.MaxX - pt.X) <= tol * 0.6) { sig.Kind = AnchorFeatureKind.OuterBoundaryEdge; sig.BoundarySide = "Right"; }
-            else if (Math.Abs(pt.Y - box.MinY) <= tol * 0.6) { sig.Kind = AnchorFeatureKind.OuterBoundaryEdge; sig.BoundarySide = "Bottom"; }
-            else if (Math.Abs(box.MaxY - pt.Y) <= tol * 0.6) { sig.Kind = AnchorFeatureKind.OuterBoundaryEdge; sig.BoundarySide = "Top"; }
+            return bestCorner != null;
+        }
 
-            if (bestCorner != null)
-            {
-                // Preserve boundary side hint if any, while prioritizing vertex snaps when internal
-                if (sig.Kind != AnchorFeatureKind.OuterBoundaryEdge ||
-                    Math.Abs(sig.V - 0.5) < 0.02 || Math.Abs(sig.U - 0.5) < 0.02)
-                {
-                    sig.Kind = AnchorFeatureKind.CornerVertex;
-                    sig.CornerHasH = bestCorner.HasHorizontal;
-                    sig.CornerHasV = bestCorner.HasVertical;
-                    return sig;
-                }
-                return sig;
-            }
+        private static bool TryFindSegmentMatch(
+            Point2d pt,
+            ViewFeatureSet box,
+            double tol,
+            out Segment2d bestSeg,
+            out bool isHorizontal)
+        {
+            bestSeg = null;
+            isHorizontal = true;
+            double bestScore = double.MaxValue;
 
-            if (sig.Kind == AnchorFeatureKind.OuterBoundaryEdge)
-                return sig;
-
-            // 3. Symmetry Axis (0.5)
-            if (Math.Abs(sig.U - 0.5) < 0.018 || Math.Abs(sig.V - 0.5) < 0.018)
-            {
-                sig.Kind = AnchorFeatureKind.SymmetryAxis;
-                sig.IsVerticalAxis = Math.Abs(sig.U - 0.5) < 0.018;
-                sig.IsHorizontalAxis = Math.Abs(sig.V - 0.5) < 0.018;
-                return sig;
-            }
-
-            // 4. Segment Projection (H or V segment)
-            double minSegDist = tol * 1.4;
-            bool matchedSeg = false;
             foreach (Segment2d s in box.HSegments)
             {
                 double d = Math.Abs(pt.Y - s.MidY);
-                if (d < minSegDist && pt.X >= Math.Min(s.A.X, s.B.X) - tol && pt.X <= Math.Max(s.A.X, s.B.X) + tol)
+                if (d > tol) continue;
+                if (pt.X < s.MinX - tol || pt.X > s.MaxX + tol) continue;
+
+                int prio = GetLayerPriority(s.LayerKind);
+                double score = d - prio * (tol * 0.20);
+                if (score < bestScore)
                 {
-                    minSegDist = d;
-                    sig.IsHorizontalAxis = true;
-                    sig.IsVerticalAxis = false;
-                    matchedSeg = true;
-                }
-            }
-            foreach (Segment2d s in box.VSegments)
-            {
-                double d = Math.Abs(pt.X - s.MidX);
-                if (d < minSegDist && pt.Y >= Math.Min(s.A.Y, s.B.Y) - tol && pt.Y <= Math.Max(s.A.Y, s.B.Y) + tol)
-                {
-                    minSegDist = d;
-                    sig.IsVerticalAxis = true;
-                    sig.IsHorizontalAxis = false;
-                    matchedSeg = true;
+                    bestScore = score;
+                    bestSeg = s;
+                    isHorizontal = true;
                 }
             }
 
-            sig.Kind = matchedSeg ? AnchorFeatureKind.SegmentProjection : AnchorFeatureKind.NormalizedFallback;
-            return sig;
+            foreach (Segment2d s in box.VSegments)
+            {
+                double d = Math.Abs(pt.X - s.MidX);
+                if (d > tol) continue;
+                if (pt.Y < s.MinY - tol || pt.Y > s.MaxY + tol) continue;
+
+                int prio = GetLayerPriority(s.LayerKind);
+                double score = d - prio * (tol * 0.20);
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    bestSeg = s;
+                    isHorizontal = false;
+                }
+            }
+
+            return bestSeg != null;
+        }
+
+        private static void ComputeCornerBandRanks(
+            CornerFeature2d target,
+            ViewFeatureSet box,
+            out int rankX,
+            out int countX,
+            out int rankY,
+            out int countY)
+        {
+            rankX = -1;
+            countX = 0;
+            rankY = -1;
+            countY = 0;
+            if (target == null || box == null) return;
+
+            bool targetHidden = string.Equals(target.LayerKind, "Hidden", StringComparison.OrdinalIgnoreCase);
+            double bandTolX = Math.Max(1e-3, box.Width * 0.008);
+            double bandTolY = Math.Max(1e-3, box.Height * 0.008);
+
+            var xBand = new List<CornerFeature2d>();
+            var yBand = new List<CornerFeature2d>();
+
+            foreach (CornerFeature2d c in box.Corners)
+            {
+                bool cHidden = string.Equals(c.LayerKind, "Hidden", StringComparison.OrdinalIgnoreCase);
+                if (targetHidden != cHidden) continue;
+
+                if (Math.Abs(c.Point.X - target.Point.X) <= bandTolX)
+                    xBand.Add(c);
+                if (Math.Abs(c.Point.Y - target.Point.Y) <= bandTolY)
+                    yBand.Add(c);
+            }
+
+            xBand.Sort((a, b) => b.Point.Y.CompareTo(a.Point.Y)); // Top -> Bottom
+            countX = xBand.Count;
+            for (int i = 0; i < xBand.Count; i++)
+            {
+                if (ReferenceEquals(xBand[i], target) || xBand[i].Point.GetDistanceTo(target.Point) < 1e-5)
+                {
+                    rankX = i;
+                    break;
+                }
+            }
+
+            yBand.Sort((a, b) => a.Point.X.CompareTo(b.Point.X)); // Left -> Right
+            countY = yBand.Count;
+            for (int i = 0; i < yBand.Count; i++)
+            {
+                if (ReferenceEquals(yBand[i], target) || yBand[i].Point.GetDistanceTo(target.Point) < 1e-5)
+                {
+                    rankY = i;
+                    break;
+                }
+            }
+        }
+
+        private static void ComputeSegmentBandRank(
+            bool isH,
+            Segment2d target,
+            double refCoord,
+            ViewFeatureSet box,
+            out int rank,
+            out int count)
+        {
+            rank = -1;
+            count = 0;
+            if (target == null || box == null) return;
+
+            bool targetHidden = string.Equals(target.LayerKind, "Hidden", StringComparison.OrdinalIgnoreCase);
+            double spanTol = Math.Max(1e-3, (isH ? box.Width : box.Height) * 0.01);
+            double dupTol = Math.Max(1e-3, (isH ? box.Height : box.Width) * 0.004);
+
+            var list = new List<double>();
+            var source = isH ? box.HSegments : box.VSegments;
+            foreach (Segment2d s in source)
+            {
+                bool sHidden = string.Equals(s.LayerKind, "Hidden", StringComparison.OrdinalIgnoreCase);
+                if (targetHidden != sHidden) continue;
+
+                bool covers = isH
+                    ? (refCoord >= s.MinX - spanTol && refCoord <= s.MaxX + spanTol)
+                    : (refCoord >= s.MinY - spanTol && refCoord <= s.MaxY + spanTol);
+                if (!covers) continue;
+
+                double coord = isH ? s.MidY : s.MidX;
+                bool dup = false;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (Math.Abs(list[i] - coord) <= dupTol)
+                    {
+                        dup = true;
+                        break;
+                    }
+                }
+                if (!dup) list.Add(coord);
+            }
+
+            if (isH) list.Sort((a, b) => b.CompareTo(a)); // Top -> Bottom
+            else list.Sort(); // Left -> Right
+
+            count = list.Count;
+            double targetCoord = isH ? target.MidY : target.MidX;
+            double bestD = double.MaxValue;
+            for (int i = 0; i < list.Count; i++)
+            {
+                double d = Math.Abs(list[i] - targetCoord);
+                if (d < bestD)
+                {
+                    bestD = d;
+                    rank = i;
+                }
+            }
         }
 
         private static Dimension CreateReplicatedDimension(
@@ -707,6 +967,14 @@ namespace RevoCAD.Services
         {
             Point2d p1 = ResolveTargetAnchor(tpl.Anchor1, targetBox, out string c1, out string n1);
             Point2d p2 = ResolveTargetAnchor(tpl.Anchor2, targetBox, out string c2, out string n2);
+
+            if ((string.Equals(tpl.DimType, "Rotated", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(tpl.DimType, "Aligned", StringComparison.OrdinalIgnoreCase)) &&
+                p1.GetDistanceTo(p2) < 1e-4 &&
+                (masterDim == null || masterDim.Measurement > 1e-3))
+            {
+                p2 = ResolveTargetAnchor(tpl.Anchor2, targetBox, out c2, out n2, p1);
+            }
 
             confidence = CombineConfidence(c1, c2);
             note = $"{n1} -> {n2}";
@@ -810,7 +1078,8 @@ namespace RevoCAD.Services
             DimAnchorSignature sig,
             ViewFeatureSet box,
             out string confidence,
-            out string note)
+            out string note,
+            Point2d? excludePoint = null)
         {
             if (sig == null)
             {
@@ -825,8 +1094,15 @@ namespace RevoCAD.Services
 
             double minDim = Math.Min(box.Width, box.Height);
             double maxDim = Math.Max(box.Width, box.Height);
+            double excludeTol = Math.Max(1e-4, minDim * 0.002);
 
-            // 1. Outer boundary extreme edge
+            Point2d wallHint = guess;
+            if (sig.U < 0.14) wallHint = new Point2d(box.MinX + sig.AbsOffsetLeft, wallHint.Y);
+            else if (sig.U > 0.86) wallHint = new Point2d(box.MaxX - sig.AbsOffsetRight, wallHint.Y);
+            if (sig.V < 0.14) wallHint = new Point2d(wallHint.X, box.MinY + sig.AbsOffsetBottom);
+            else if (sig.V > 0.86) wallHint = new Point2d(wallHint.X, box.MaxY - sig.AbsOffsetTop);
+
+            // 1. Outer boundary extreme edge (only when Master anchor had no Corner/Segment/Circle)
             if (sig.Kind == AnchorFeatureKind.OuterBoundaryEdge)
             {
                 double x = guess.X;
@@ -836,8 +1112,7 @@ namespace RevoCAD.Services
                 else if (sig.BoundarySide == "Bottom") y = box.MinY;
                 else if (sig.BoundarySide == "Top") y = box.MaxY;
 
-                // Try snapping orthogonal axis to nearest corner along that boundary
-                Point2d snapped = SnapAlongEdgeToCorner(new Point2d(x, y), sig.BoundarySide, box, maxDim * 0.16, out bool hitCorner);
+                Point2d snapped = SnapAlongEdgeToCorner(new Point2d(x, y), sig.BoundarySide, box, maxDim * 0.16, out bool hitCorner, excludePoint);
                 confidence = "High";
                 note = hitCorner ? $"{sig.BoundarySide} edge corner" : $"{sig.BoundarySide} outer edge";
                 return snapped;
@@ -848,17 +1123,10 @@ namespace RevoCAD.Services
             {
                 CircleFeature2d bestCircle = null;
                 double bestScore = double.MaxValue;
+                bool sigHidden = string.Equals(sig.FeatureLayerKind, "Hidden", StringComparison.OrdinalIgnoreCase);
 
                 foreach (CircleFeature2d c in box.Circles)
                 {
-                    double cu = (c.Center.X - box.MinX) / box.Width;
-                    double cv = (c.Center.Y - box.MinY) / box.Height;
-                    double duv = Math.Sqrt((cu - sig.U) * (cu - sig.U) + (cv - sig.V) * (cv - sig.V));
-
-                    double cRelR = c.Radius / Math.Max(1e-4, minDim);
-                    double dr = Math.Abs(cRelR - sig.RelativeCircleRadius);
-
-                    // For quadrant anchor, also check distance from target quadrant to guess
                     Point2d cPt = c.Center;
                     if (sig.Kind == AnchorFeatureKind.CircleQuadrant)
                     {
@@ -868,11 +1136,24 @@ namespace RevoCAD.Services
                         else if (sig.QuadrantName == "Right") cPt = c.Right;
                     }
 
+                    if (excludePoint.HasValue && cPt.GetDistanceTo(excludePoint.Value) <= excludeTol)
+                        continue;
+
+                    double cu = (c.Center.X - box.MinX) / box.Width;
+                    double cv = (c.Center.Y - box.MinY) / box.Height;
+                    double duv = Math.Sqrt((cu - sig.U) * (cu - sig.U) + (cv - sig.V) * (cv - sig.V));
+
+                    double cRelR = c.Radius / Math.Max(1e-4, minDim);
+                    double dr = Math.Abs(cRelR - sig.RelativeCircleRadius);
+
                     double qu = (cPt.X - box.MinX) / box.Width;
                     double qv = (cPt.Y - box.MinY) / box.Height;
                     double dQuadUv = Math.Sqrt((qu - sig.U) * (qu - sig.U) + (qv - sig.V) * (qv - sig.V));
 
                     double score = dQuadUv * 1.4 + duv * 0.4 + dr * 0.6;
+                    bool cHidden = string.Equals(c.LayerKind, "Hidden", StringComparison.OrdinalIgnoreCase);
+                    if (sigHidden != cHidden) score += 0.18;
+
                     if (score < bestScore)
                     {
                         bestScore = score;
@@ -880,7 +1161,7 @@ namespace RevoCAD.Services
                     }
                 }
 
-                if (bestCircle != null && bestScore < 0.35)
+                if (bestCircle != null && bestScore < 0.38)
                 {
                     Point2d res = bestCircle.Center;
                     if (sig.Kind == AnchorFeatureKind.CircleQuadrant)
@@ -891,7 +1172,7 @@ namespace RevoCAD.Services
                         else if (sig.QuadrantName == "Right") res = bestCircle.Right;
                     }
 
-                    confidence = bestScore < 0.16 ? "High" : "Medium";
+                    confidence = bestScore < 0.18 ? "High" : "Medium";
                     note = sig.Kind == AnchorFeatureKind.CircleCenter
                         ? "Circle center"
                         : $"Circle {sig.QuadrantName} quadrant";
@@ -913,21 +1194,20 @@ namespace RevoCAD.Services
                 return new Point2d(x, y);
             }
 
-            // 4. Corner Vertex (also checks normalized vs absolute-wall-thickness hint!)
+            // 4. Corner Vertex (topological 4-way rays + layer priority + X/Y band rank + wall offset hint)
             if (sig.Kind == AnchorFeatureKind.CornerVertex)
             {
                 CornerFeature2d best = null;
                 double bestScore = double.MaxValue;
-
-                // Blend normalized guess with wall-offset guess if very close to a side (<12%)
-                Point2d wallHint = guess;
-                if (sig.U < 0.12) wallHint = new Point2d(box.MinX + sig.AbsOffsetLeft, wallHint.Y);
-                else if (sig.U > 0.88) wallHint = new Point2d(box.MaxX - sig.AbsOffsetRight, wallHint.Y);
-                if (sig.V < 0.12) wallHint = new Point2d(wallHint.X, box.MinY + sig.AbsOffsetBottom);
-                else if (sig.V > 0.88) wallHint = new Point2d(wallHint.X, box.MaxY - sig.AbsOffsetTop);
+                bool sigHidden = string.Equals(sig.FeatureLayerKind, "Hidden", StringComparison.OrdinalIgnoreCase);
+                bool sigHasRays = sig.CornerPosX || sig.CornerNegX || sig.CornerPosY || sig.CornerNegY;
+                double edgeTol = Math.Max(1e-3, minDim * 0.008);
 
                 foreach (CornerFeature2d corner in box.Corners)
                 {
+                    if (excludePoint.HasValue && corner.Point.GetDistanceTo(excludePoint.Value) <= excludeTol)
+                        continue;
+
                     double cu = (corner.Point.X - box.MinX) / box.Width;
                     double cv = (corner.Point.Y - box.MinY) / box.Height;
                     double dNorm = Math.Sqrt((cu - sig.U) * (cu - sig.U) + (cv - sig.V) * (cv - sig.V));
@@ -937,8 +1217,48 @@ namespace RevoCAD.Services
                     double dWall = Math.Sqrt((cu - wu) * (cu - wu) + (cv - wv) * (cv - wv));
 
                     double score = Math.Min(dNorm, dWall * 0.92);
-                    if (sig.CornerHasH && !corner.HasHorizontal) score += 0.04;
-                    if (sig.CornerHasV && !corner.HasVertical) score += 0.04;
+
+                    // Layer matching (Cut vs Visible vs Hidden)
+                    bool cHidden = string.Equals(corner.LayerKind, "Hidden", StringComparison.OrdinalIgnoreCase);
+                    if (!sigHidden && cHidden) score += 0.28;
+                    else if (sigHidden && !cHidden) score += 0.20;
+                    else if (!string.Equals(sig.FeatureLayerKind, corner.LayerKind, StringComparison.OrdinalIgnoreCase)) score += 0.05;
+
+                    // Exact 4-way ray topology matching
+                    if (sigHasRays && (corner.PosX || corner.NegX || corner.PosY || corner.NegY))
+                    {
+                        if (sig.CornerPosX != corner.PosX) score += 0.13;
+                        if (sig.CornerNegX != corner.NegX) score += 0.13;
+                        if (sig.CornerPosY != corner.PosY) score += 0.13;
+                        if (sig.CornerNegY != corner.NegY) score += 0.13;
+                    }
+                    else
+                    {
+                        if (sig.CornerHasH && !corner.HasHorizontal) score += 0.08;
+                        if (sig.CornerHasV && !corner.HasVertical) score += 0.08;
+                    }
+
+                    // Outer boundary side hint
+                    if (!string.IsNullOrEmpty(sig.BoundarySide))
+                    {
+                        bool onExpectedSide =
+                            (sig.BoundarySide == "Left" && Math.Abs(corner.Point.X - box.MinX) <= edgeTol) ||
+                            (sig.BoundarySide == "Right" && Math.Abs(box.MaxX - corner.Point.X) <= edgeTol) ||
+                            (sig.BoundarySide == "Bottom" && Math.Abs(corner.Point.Y - box.MinY) <= edgeTol) ||
+                            (sig.BoundarySide == "Top" && Math.Abs(box.MaxY - corner.Point.Y) <= edgeTol);
+
+                        if (!onExpectedSide) score += 0.25;
+                    }
+
+                    // Topological rank along same X / Y band
+                    if (sig.CountInXBand >= 2 || sig.CountInYBand >= 2)
+                    {
+                        ComputeCornerBandRanks(corner, box, out int tRankX, out int tCountX, out int tRankY, out int tCountY);
+                        if (sig.CountInXBand >= 2 && tCountX == sig.CountInXBand)
+                            score += (tRankX == sig.RankAlongXBand) ? -0.08 : 0.14;
+                        if (sig.CountInYBand >= 2 && tCountY == sig.CountInYBand)
+                            score += (tRankY == sig.RankAlongYBand) ? -0.08 : 0.14;
+                    }
 
                     if (score < bestScore)
                     {
@@ -947,9 +1267,9 @@ namespace RevoCAD.Services
                     }
                 }
 
-                if (best != null && bestScore < 0.22)
+                if (best != null && bestScore < 0.36)
                 {
-                    confidence = bestScore < 0.10 ? "High" : "Medium";
+                    confidence = bestScore < 0.14 ? "High" : "Medium";
                     note = "Corner vertex";
                     return best.Point;
                 }
@@ -959,52 +1279,112 @@ namespace RevoCAD.Services
                 return guess;
             }
 
-            // 5. Segment projection
+            // 5. Segment projection (layer priority + X/Y span coverage + band rank)
             if (sig.Kind == AnchorFeatureKind.SegmentProjection)
             {
+                bool sigHidden = string.Equals(sig.FeatureLayerKind, "Hidden", StringComparison.OrdinalIgnoreCase);
+
                 if (sig.IsHorizontalAxis && box.HSegments.Count > 0)
                 {
                     Segment2d bestH = null;
-                    double bestDist = double.MaxValue;
+                    double bestScore = double.MaxValue;
+                    double spanTol = Math.Max(0.01, box.Width * 0.03);
+                    double refX = (sig.U < 0.14 || sig.U > 0.86) ? wallHint.X : guess.X;
+
                     foreach (Segment2d s in box.HSegments)
                     {
                         double sv = (s.MidY - box.MinY) / box.Height;
-                        double d = Math.Abs(sv - sig.V);
-                        if (d < bestDist)
+                        double wv = (wallHint.Y - box.MinY) / box.Height;
+                        double score = Math.Min(Math.Abs(sv - sig.V), Math.Abs(sv - wv) * 0.94);
+
+                        if (refX < s.MinX - spanTol || refX > s.MaxX + spanTol)
+                            score += 0.30;
+
+                        double sStartU = (s.MinX - box.MinX) / box.Width;
+                        double sEndU = (s.MaxX - box.MinX) / box.Width;
+                        double overlap = Math.Max(0.0, Math.Min(sEndU, sig.SegSpanEndNorm) - Math.Max(sStartU, sig.SegSpanStartNorm));
+                        double expectedSpan = Math.Max(1e-4, sig.SegSpanEndNorm - sig.SegSpanStartNorm);
+                        score += (1.0 - Math.Min(1.0, overlap / expectedSpan)) * 0.08;
+
+                        bool sHidden = string.Equals(s.LayerKind, "Hidden", StringComparison.OrdinalIgnoreCase);
+                        if (!sigHidden && sHidden) score += 0.35;
+                        else if (sigHidden && !sHidden) score += 0.25;
+                        else if (!string.Equals(sig.FeatureLayerKind, s.LayerKind, StringComparison.OrdinalIgnoreCase)) score += 0.08;
+
+                        if (sig.SegBandCount >= 2 && refX >= s.MinX - spanTol && refX <= s.MaxX + spanTol)
                         {
-                            bestDist = d;
+                            ComputeSegmentBandRank(true, s, refX, box, out int tRank, out int tCount);
+                            if (tCount == sig.SegBandCount)
+                                score += (tRank == sig.SegBandRank) ? -0.08 : 0.14;
+                        }
+
+                        if (excludePoint.HasValue && Math.Abs(s.MidY - excludePoint.Value.Y) <= excludeTol)
+                            score += 0.25;
+
+                        if (score < bestScore)
+                        {
+                            bestScore = score;
                             bestH = s;
                         }
                     }
 
-                    if (bestH != null && bestDist < 0.18)
+                    if (bestH != null && bestScore < 0.32)
                     {
-                        double clampedX = Math.Max(Math.Min(bestH.A.X, bestH.B.X), Math.Min(guess.X, Math.Max(bestH.A.X, bestH.B.X)));
-                        confidence = bestDist < 0.08 ? "High" : "Medium";
-                        note = "Horizontal edge";
+                        double clampedX = Math.Max(bestH.MinX, Math.Min(refX, bestH.MaxX));
+                        confidence = bestScore < 0.12 ? "High" : "Medium";
+                        note = $"{bestH.LayerKind} horizontal edge";
                         return new Point2d(clampedX, bestH.MidY);
                     }
                 }
                 else if (sig.IsVerticalAxis && box.VSegments.Count > 0)
                 {
                     Segment2d bestV = null;
-                    double bestDist = double.MaxValue;
+                    double bestScore = double.MaxValue;
+                    double spanTol = Math.Max(0.01, box.Height * 0.03);
+                    double refY = (sig.V < 0.14 || sig.V > 0.86) ? wallHint.Y : guess.Y;
+
                     foreach (Segment2d s in box.VSegments)
                     {
                         double su = (s.MidX - box.MinX) / box.Width;
-                        double d = Math.Abs(su - sig.U);
-                        if (d < bestDist)
+                        double wu = (wallHint.X - box.MinX) / box.Width;
+                        double score = Math.Min(Math.Abs(su - sig.U), Math.Abs(su - wu) * 0.94);
+
+                        if (refY < s.MinY - spanTol || refY > s.MaxY + spanTol)
+                            score += 0.30;
+
+                        double sStartV = (s.MinY - box.MinY) / box.Height;
+                        double sEndV = (s.MaxY - box.MinY) / box.Height;
+                        double overlap = Math.Max(0.0, Math.Min(sEndV, sig.SegSpanEndNorm) - Math.Max(sStartV, sig.SegSpanStartNorm));
+                        double expectedSpan = Math.Max(1e-4, sig.SegSpanEndNorm - sig.SegSpanStartNorm);
+                        score += (1.0 - Math.Min(1.0, overlap / expectedSpan)) * 0.08;
+
+                        bool sHidden = string.Equals(s.LayerKind, "Hidden", StringComparison.OrdinalIgnoreCase);
+                        if (!sigHidden && sHidden) score += 0.35;
+                        else if (sigHidden && !sHidden) score += 0.25;
+                        else if (!string.Equals(sig.FeatureLayerKind, s.LayerKind, StringComparison.OrdinalIgnoreCase)) score += 0.08;
+
+                        if (sig.SegBandCount >= 2 && refY >= s.MinY - spanTol && refY <= s.MaxY + spanTol)
                         {
-                            bestDist = d;
+                            ComputeSegmentBandRank(false, s, refY, box, out int tRank, out int tCount);
+                            if (tCount == sig.SegBandCount)
+                                score += (tRank == sig.SegBandRank) ? -0.08 : 0.14;
+                        }
+
+                        if (excludePoint.HasValue && Math.Abs(s.MidX - excludePoint.Value.X) <= excludeTol)
+                            score += 0.25;
+
+                        if (score < bestScore)
+                        {
+                            bestScore = score;
                             bestV = s;
                         }
                     }
 
-                    if (bestV != null && bestDist < 0.18)
+                    if (bestV != null && bestScore < 0.32)
                     {
-                        double clampedY = Math.Max(Math.Min(bestV.A.Y, bestV.B.Y), Math.Min(guess.Y, Math.Max(bestV.A.Y, bestV.B.Y)));
-                        confidence = bestDist < 0.08 ? "High" : "Medium";
-                        note = "Vertical edge";
+                        double clampedY = Math.Max(bestV.MinY, Math.Min(refY, bestV.MaxY));
+                        confidence = bestScore < 0.12 ? "High" : "Medium";
+                        note = $"{bestV.LayerKind} vertical edge";
                         return new Point2d(bestV.MidX, clampedY);
                     }
                 }
@@ -1020,15 +1400,20 @@ namespace RevoCAD.Services
             string boundarySide,
             ViewFeatureSet box,
             double maxSearch,
-            out bool hitCorner)
+            out bool hitCorner,
+            Point2d? excludePoint = null)
         {
             hitCorner = false;
             double tol = Math.Max(0.005, Math.Min(box.Width, box.Height) * 0.02);
+            double excludeTol = Math.Max(1e-4, Math.Min(box.Width, box.Height) * 0.002);
             CornerFeature2d best = null;
             double bestDist = maxSearch;
 
             foreach (CornerFeature2d c in box.Corners)
             {
+                if (excludePoint.HasValue && c.Point.GetDistanceTo(excludePoint.Value) <= excludeTol)
+                    continue;
+
                 bool onSide =
                     (boundarySide == "Left" && Math.Abs(c.Point.X - box.MinX) <= tol) ||
                     (boundarySide == "Right" && Math.Abs(c.Point.X - box.MaxX) <= tol) ||
@@ -1094,7 +1479,7 @@ namespace RevoCAD.Services
             if (root == null) return null;
 
             var set = new ViewFeatureSet();
-            var rawPoints = new List<(Point2d Pt, bool HasH, bool HasV)>();
+            var rawPoints = new List<(Point2d Pt, bool HasH, bool HasV, string LayerKind)>();
             bool hasExtents = false;
 
             try
@@ -1108,7 +1493,7 @@ namespace RevoCAD.Services
             }
             catch (System.Exception) { }
 
-            CollectFeaturesRecursive(tr, root, Matrix3d.Identity, set, rawPoints);
+            CollectFeaturesRecursive(tr, root, Matrix3d.Identity, "Visible", set, rawPoints);
 
             if (!hasExtents && rawPoints.Count > 0)
             {
@@ -1127,8 +1512,27 @@ namespace RevoCAD.Services
                 set.MaxY = maxY;
             }
 
-            // Merge nearby duplicate vertices cleanly
-            double mergeTol = Math.Max(1e-4, Math.Min(set.Width, set.Height) * 0.002);
+            // Detect T-junctions / crossings between non-Hidden H and V segments
+            double tTol = Math.Max(2e-4, Math.Min(set.Width, set.Height) * 0.0025);
+            foreach (Segment2d h in set.HSegments)
+            {
+                if (string.Equals(h.LayerKind, "Hidden", StringComparison.OrdinalIgnoreCase)) continue;
+                foreach (Segment2d v in set.VSegments)
+                {
+                    if (string.Equals(v.LayerKind, "Hidden", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (v.MidX >= h.MinX - tTol && v.MidX <= h.MaxX + tTol &&
+                        h.MidY >= v.MinY - tTol && h.MidY <= v.MaxY + tTol)
+                    {
+                        string kind = GetLayerPriority(h.LayerKind) >= GetLayerPriority(v.LayerKind)
+                            ? h.LayerKind
+                            : v.LayerKind;
+                        rawPoints.Add((new Point2d(v.MidX, h.MidY), true, true, kind));
+                    }
+                }
+            }
+
+            // Merge nearby duplicate vertices cleanly, preserving highest layer priority
+            double mergeTol = Math.Max(1e-4, Math.Min(set.Width, set.Height) * 0.0018);
             foreach (var rp in rawPoints)
             {
                 CornerFeature2d existing = null;
@@ -1145,6 +1549,8 @@ namespace RevoCAD.Services
                 {
                     existing.HasHorizontal |= rp.HasH;
                     existing.HasVertical |= rp.HasV;
+                    if (GetLayerPriority(rp.LayerKind) > GetLayerPriority(existing.LayerKind))
+                        existing.LayerKind = rp.LayerKind;
                 }
                 else
                 {
@@ -1152,8 +1558,57 @@ namespace RevoCAD.Services
                     {
                         Point = rp.Pt,
                         HasHorizontal = rp.HasH,
-                        HasVertical = rp.HasV
+                        HasVertical = rp.HasV,
+                        LayerKind = rp.LayerKind
                     });
+                }
+            }
+
+            // Populate 4-way outgoing ray directions (+X, -X, +Y, -Y) per corner
+            double rayTol = Math.Max(2e-4, Math.Min(set.Width, set.Height) * 0.003);
+            double minRayExtend = rayTol * 1.5;
+            foreach (CornerFeature2d c in set.Corners)
+            {
+                bool cornerIsHidden = string.Equals(c.LayerKind, "Hidden", StringComparison.OrdinalIgnoreCase);
+
+                foreach (Segment2d h in set.HSegments)
+                {
+                    bool segIsHidden = string.Equals(h.LayerKind, "Hidden", StringComparison.OrdinalIgnoreCase);
+                    if (!cornerIsHidden && segIsHidden) continue;
+
+                    if (Math.Abs(h.MidY - c.Point.Y) <= rayTol)
+                    {
+                        if (h.MinX <= c.Point.X + rayTol && h.MaxX >= c.Point.X + minRayExtend)
+                        {
+                            c.PosX = true;
+                            c.HasHorizontal = true;
+                        }
+                        if (h.MaxX >= c.Point.X - rayTol && h.MinX <= c.Point.X - minRayExtend)
+                        {
+                            c.NegX = true;
+                            c.HasHorizontal = true;
+                        }
+                    }
+                }
+
+                foreach (Segment2d v in set.VSegments)
+                {
+                    bool segIsHidden = string.Equals(v.LayerKind, "Hidden", StringComparison.OrdinalIgnoreCase);
+                    if (!cornerIsHidden && segIsHidden) continue;
+
+                    if (Math.Abs(v.MidX - c.Point.X) <= rayTol)
+                    {
+                        if (v.MinY <= c.Point.Y + rayTol && v.MaxY >= c.Point.Y + minRayExtend)
+                        {
+                            c.PosY = true;
+                            c.HasVertical = true;
+                        }
+                        if (v.MaxY >= c.Point.Y - rayTol && v.MinY <= c.Point.Y - minRayExtend)
+                        {
+                            c.NegY = true;
+                            c.HasVertical = true;
+                        }
+                    }
                 }
             }
 
@@ -1164,10 +1619,12 @@ namespace RevoCAD.Services
             Transaction tr,
             Entity ent,
             Matrix3d transform,
+            string inheritedLayerKind,
             ViewFeatureSet set,
-            List<(Point2d Pt, bool HasH, bool HasV)> rawPoints)
+            List<(Point2d Pt, bool HasH, bool HasV, string LayerKind)> rawPoints)
         {
             if (ent == null || !ent.Visible) return;
+            string layerKind = GetEntityLayerKind(ent, inheritedLayerKind);
 
             if (ent is BlockReference br)
             {
@@ -1177,7 +1634,7 @@ namespace RevoCAD.Services
                 foreach (ObjectId id in btr)
                 {
                     Entity sub = tr.GetObject(id, OpenMode.ForRead, false) as Entity;
-                    CollectFeaturesRecursive(tr, sub, next, set, rawPoints);
+                    CollectFeaturesRecursive(tr, sub, next, layerKind, set, rawPoints);
                 }
                 return;
             }
@@ -1186,20 +1643,44 @@ namespace RevoCAD.Services
             {
                 Point3d p1 = line.StartPoint.TransformBy(transform);
                 Point3d p2 = line.EndPoint.TransformBy(transform);
-                AddSegmentFeature(new Point2d(p1.X, p1.Y), new Point2d(p2.X, p2.Y), set, rawPoints);
+                AddSegmentFeature(new Point2d(p1.X, p1.Y), new Point2d(p2.X, p2.Y), layerKind, set, rawPoints);
                 return;
             }
 
             if (ent is Polyline pl)
             {
+                double scale = transform.GetScaleFactorsCompat();
                 for (int i = 0; i < pl.NumberOfVertices; i++)
                 {
                     int nextIdx = (i + 1) % pl.NumberOfVertices;
                     if (!pl.Closed && i == pl.NumberOfVertices - 1) break;
 
+                    if (pl.GetSegmentType(i) == SegmentType.Arc)
+                    {
+                        try
+                        {
+                            CircularArc2d arc2d = pl.GetArcSegment2dAt(i);
+                            Point3d c3 = new Point3d(arc2d.Center.X, arc2d.Center.Y, pl.Elevation).TransformBy(transform);
+                            Point3d s3 = pl.GetPoint3dAt(i).TransformBy(transform);
+                            Point3d e3 = pl.GetPoint3dAt(nextIdx).TransformBy(transform);
+
+                            set.Circles.Add(new CircleFeature2d
+                            {
+                                Center = new Point2d(c3.X, c3.Y),
+                                Radius = arc2d.Radius * scale,
+                                IsFullCircle = false,
+                                LayerKind = layerKind
+                            });
+                            rawPoints.Add((new Point2d(s3.X, s3.Y), false, false, layerKind));
+                            rawPoints.Add((new Point2d(e3.X, e3.Y), false, false, layerKind));
+                            continue;
+                        }
+                        catch (System.Exception) { }
+                    }
+
                     Point3d p1 = pl.GetPoint3dAt(i).TransformBy(transform);
                     Point3d p2 = pl.GetPoint3dAt(nextIdx).TransformBy(transform);
-                    AddSegmentFeature(new Point2d(p1.X, p1.Y), new Point2d(p2.X, p2.Y), set, rawPoints);
+                    AddSegmentFeature(new Point2d(p1.X, p1.Y), new Point2d(p2.X, p2.Y), layerKind, set, rawPoints);
                 }
 
                 if (pl.Closed && TryFitCircle(pl, transform, out Point2d cCenter, out double cRadius))
@@ -1208,7 +1689,8 @@ namespace RevoCAD.Services
                     {
                         Center = cCenter,
                         Radius = cRadius,
-                        IsFullCircle = true
+                        IsFullCircle = true,
+                        LayerKind = layerKind
                     });
                 }
                 return;
@@ -1222,7 +1704,8 @@ namespace RevoCAD.Services
                 {
                     Center = new Point2d(c3.X, c3.Y),
                     Radius = circ.Radius * scale,
-                    IsFullCircle = true
+                    IsFullCircle = true,
+                    LayerKind = layerKind
                 });
                 return;
             }
@@ -1238,10 +1721,34 @@ namespace RevoCAD.Services
                 {
                     Center = new Point2d(c3.X, c3.Y),
                     Radius = arc.Radius * scale,
-                    IsFullCircle = false
+                    IsFullCircle = false,
+                    LayerKind = layerKind
                 });
-                rawPoints.Add((new Point2d(s3.X, s3.Y), false, false));
-                rawPoints.Add((new Point2d(e3.X, e3.Y), false, false));
+                rawPoints.Add((new Point2d(s3.X, s3.Y), false, false, layerKind));
+                rawPoints.Add((new Point2d(e3.X, e3.Y), false, false, layerKind));
+                return;
+            }
+
+            if (ent is Ellipse ell)
+            {
+                Point3d c3 = ell.Center.TransformBy(transform);
+                double scale = transform.GetScaleFactorsCompat();
+                set.Circles.Add(new CircleFeature2d
+                {
+                    Center = new Point2d(c3.X, c3.Y),
+                    Radius = (ell.MajorRadius + ell.MinorRadius) * 0.5 * scale,
+                    IsFullCircle = ell.Closed,
+                    LayerKind = layerKind
+                });
+                Point3d[] ellQuads =
+                {
+                    (ell.Center + ell.MajorAxis).TransformBy(transform),
+                    (ell.Center - ell.MajorAxis).TransformBy(transform),
+                    (ell.Center + ell.MinorAxis).TransformBy(transform),
+                    (ell.Center - ell.MinorAxis).TransformBy(transform)
+                };
+                foreach (Point3d qp in ellQuads)
+                    rawPoints.Add((new Point2d(qp.X, qp.Y), false, false, layerKind));
                 return;
             }
 
@@ -1255,15 +1762,16 @@ namespace RevoCAD.Services
                         {
                             Center = fitC,
                             Radius = fitR,
-                            IsFullCircle = true
+                            IsFullCircle = true,
+                            LayerKind = layerKind
                         });
                     }
                     else
                     {
                         Point3d s3 = curve.StartPoint.TransformBy(transform);
                         Point3d e3 = curve.EndPoint.TransformBy(transform);
-                        rawPoints.Add((new Point2d(s3.X, s3.Y), false, false));
-                        rawPoints.Add((new Point2d(e3.X, e3.Y), false, false));
+                        rawPoints.Add((new Point2d(s3.X, s3.Y), false, false, layerKind));
+                        rawPoints.Add((new Point2d(e3.X, e3.Y), false, false, layerKind));
                     }
                 }
                 catch (System.Exception) { }
@@ -1273,8 +1781,9 @@ namespace RevoCAD.Services
         private static void AddSegmentFeature(
             Point2d a,
             Point2d b,
+            string layerKind,
             ViewFeatureSet set,
-            List<(Point2d Pt, bool HasH, bool HasV)> rawPoints)
+            List<(Point2d Pt, bool HasH, bool HasV, string LayerKind)> rawPoints)
         {
             double len = a.GetDistanceTo(b);
             if (len < 1e-5) return;
@@ -1290,14 +1799,15 @@ namespace RevoCAD.Services
                 B = b,
                 IsHorizontal = isH,
                 IsVertical = isV,
-                Length = len
+                Length = len,
+                LayerKind = layerKind
             };
 
             if (isH) set.HSegments.Add(seg);
             if (isV) set.VSegments.Add(seg);
 
-            rawPoints.Add((a, isH, isV));
-            rawPoints.Add((b, isH, isV));
+            rawPoints.Add((a, isH, isV, layerKind));
+            rawPoints.Add((b, isH, isV, layerKind));
         }
 
         private static bool TryFitCircle(Curve curve, Matrix3d transform, out Point2d center, out double radius)
