@@ -171,6 +171,11 @@ namespace RevoCAD.Models
         public double DimLineClearance { get; set; }
         public double DimLineU { get; set; }
         public double DimLineV { get; set; }
+        public double ExpectedDxNorm { get; set; }
+        public double ExpectedDyNorm { get; set; }
+        public double ExpectedDistNorm { get; set; }
+        public bool SameXLine { get; set; }
+        public bool SameYLine { get; set; }
 
         public DimAnchorSignature Anchor1 { get; set; }
         public DimAnchorSignature Anchor2 { get; set; }
